@@ -1,0 +1,204 @@
+package studio.wonder.aim
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.provider.Settings
+import android.view.InputDevice
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private val Bg = Color(0xFF080B14)
+private val Panel = Color(0xFF121A2A)
+private val Accent = Color(0xFF69E3FF)
+private val Purple = Color(0xFF9B8CFF)
+private val Muted = Color(0xFF9AA8BE)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { WonderAimApp(this) }
+    }
+}
+
+@Composable
+private fun WonderAimApp(context: Context) {
+    var tab by remember { mutableIntStateOf(0) }
+    var refresh by remember { mutableIntStateOf(0) }
+    val controllers = remember(refresh) {
+        InputDevice.getDeviceIds().mapNotNull { id ->
+            InputDevice.getDevice(id)?.takeIf {
+                it.supportsSource(InputDevice.SOURCE_GAMEPAD) || it.supportsSource(InputDevice.SOURCE_JOYSTICK)
+            }?.name
+        }.distinct()
+    }
+    val enabled = remember(refresh) {
+        val component = ComponentName(context, ControllerMapperService::class.java).flattenToString()
+        Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            ?.split(':')?.any { it.equals(component, true) } == true
+    }
+
+    MaterialTheme(colorScheme = darkColorScheme(primary = Accent, secondary = Purple, background = Bg, surface = Panel)) {
+        Scaffold(containerColor = Bg, bottomBar = {
+            NavigationBar(containerColor = Panel) {
+                NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Rounded.SportsEsports, null) }, label = { Text("Home") })
+                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Rounded.Tune, null) }, label = { Text("Profile") })
+                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Rounded.Settings, null) }, label = { Text("Setup") })
+            }
+        }) { padding ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().background(Bg).padding(padding),
+                contentPadding = PaddingValues(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("WONDER STUDIOS", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                            Text("Wonder Aim", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("Controller companion", color = Muted, fontSize = 13.sp)
+                        }
+                        Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFF172B3A)) {
+                            Icon(Icons.Rounded.SportsEsports, null, tint = Accent, modifier = Modifier.padding(14.dp).size(30.dp))
+                        }
+                    }
+                }
+                item {
+                    Surface(color = Panel, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("ACTIVE PROFILE  ·  STARTER", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                            Text("Free Fire", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                            Text("PlayStation DualShock 4 · 8 button actions", color = Muted, fontSize = 13.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Chip("NO ROOT"); Chip("NO PAYMENT"); Chip("ON DEVICE")
+                            }
+                        }
+                    }
+                }
+                item {
+                    Heading("CONTROLLER")
+                    Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.BluetoothConnected, null, tint = Accent)
+                                Spacer(Modifier.width(10.dp))
+                                Text(if (controllers.isEmpty()) "No controller detected" else "Controller detected", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            }
+                            if (controllers.isEmpty()) Text("Pair your PS4 controller in Android Bluetooth settings, then refresh.", color = Muted, fontSize = 13.sp)
+                            else controllers.forEach { Text("• $it", color = Accent, fontSize = 13.sp) }
+                            OutlinedButton(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth()) { Text("Refresh controller status") }
+                        }
+                    }
+                }
+                item {
+                    Heading("MAPPER STATUS")
+                    Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(if (enabled) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber, null,
+                                    tint = if (enabled) Color(0xFF70E3B1) else Color(0xFFFFC36B))
+                                Spacer(Modifier.width(10.dp))
+                                Text(if (enabled) "Mapper enabled" else "Mapper needs permission", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            }
+                            Text("Android requires you to enable the service yourself. There is no paid activation.", color = Muted, fontSize = 13.sp)
+                            Button(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (enabled) "Review accessibility settings" else "Enable mapper")
+                            }
+                            TextButton(onClick = { refresh++ }) { Text("Refresh status") }
+                        }
+                    }
+                }
+                item {
+                    Heading("CURRENT LIMITATIONS")
+                    Text("This prototype maps discrete buttons to screen taps. Analog-stick movement and camera aiming are not implemented yet. Default touch positions are a starter template and must be checked against your HUD.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+                }
+                if (tab == 1) item { ProfileEditor(context) }
+                if (tab == 2) item { SetupGuide() }
+            }
+        }
+    }
+}
+
+@Composable private fun Heading(text: String) {
+    Text(text, color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+}
+
+@Composable private fun Chip(text: String) {
+    Surface(color = Color(0xFF1B2638), shape = RoundedCornerShape(20.dp)) {
+        Text(text, color = Accent, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
+    }
+}
+
+private data class Mapping(val title: String, val key: String, val button: String, val x0: Int, val y0: Int)
+
+@Composable
+private fun ProfileEditor(context: Context) {
+    val prefs = remember { context.getSharedPreferences("profile_free_fire", Context.MODE_PRIVATE) }
+    val mappings = listOf(
+        Mapping("Jump", "jump", "Cross (✕)", 88, 64),
+        Mapping("Crouch", "crouch", "Circle (○)", 88, 78),
+        Mapping("Reload", "reload", "Square (□)", 94, 48),
+        Mapping("Switch weapon", "weapon", "Triangle (△)", 94, 35),
+        Mapping("Utility", "utility", "L1", 72, 82),
+        Mapping("Alternate action", "alternate", "R1", 78, 82),
+        Mapping("Scope", "scope", "L2", 72, 38),
+        Mapping("Fire", "fire", "R2", 91, 64)
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Heading("FREE FIRE · DUALSHOCK 4")
+        Text("Set each touch point as a percentage of the landscape screen. These are starter coordinates, not a universal verified HUD.", color = Muted, fontSize = 12.sp)
+        mappings.forEach { m ->
+            var x by remember { mutableFloatStateOf(prefs.getInt("${m.key}_x", m.x0).toFloat()) }
+            var y by remember { mutableFloatStateOf(prefs.getInt("${m.key}_y", m.y0).toFloat()) }
+            Surface(color = Panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(m.title, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text(m.button, color = Accent, fontSize = 12.sp)
+                    }
+                    Text("Horizontal · ${x.toInt()}%", color = Muted, fontSize = 11.sp)
+                    Slider(value = x, onValueChange = { x = it }, valueRange = 0f..100f,
+                        onValueChangeFinished = { prefs.edit().putInt("${m.key}_x", x.toInt()).apply() })
+                    Text("Vertical · ${y.toInt()}%", color = Muted, fontSize = 11.sp)
+                    Slider(value = y, onValueChange = { y = it }, valueRange = 0f..100f,
+                        onValueChangeFinished = { prefs.edit().putInt("${m.key}_y", y.toInt()).apply() })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SetupGuide() {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Heading("FIRST-TIME SETUP")
+        listOf(
+            "1. Pair the DualShock 4 in Android Bluetooth settings.",
+            "2. Open Android Accessibility settings from Home.",
+            "3. Enable Wonder Aim Controller Mapper. Android warns that accessibility services can perform gestures.",
+            "4. Open Free Fire in landscape and enter Training mode.",
+            "5. Adjust touch points in the Profile tab to match your HUD.",
+            "6. Disable the service if input behaves unexpectedly."
+        ).forEach { step ->
+            Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                Text(step, color = Color.White, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(14.dp))
+            }
+        }
+        Text("No anti-cheat bypass or game modification is included. Game rules may restrict third-party input automation. Analog sticks are not supported in this prototype.", color = Muted, fontSize = 12.sp)
+    }
+}
