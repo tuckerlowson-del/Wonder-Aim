@@ -42,10 +42,10 @@ private fun WonderAimApp(context: Context) {
     var refresh by remember { mutableIntStateOf(0) }
     val controllers: List<String> = remember(refresh) {
         val deviceIds: IntArray = InputDevice.getDeviceIds()
-        deviceIds.mapNotNull { id: Int ->
+        deviceIds.asSequence().mapNotNull { id: Int ->
             val device: InputDevice? = InputDevice.getDevice(id)
             if (device != null && (device.supportsSource(InputDevice.SOURCE_GAMEPAD) || device.supportsSource(InputDevice.SOURCE_JOYSTICK))) device.name else null
-        }.distinct()
+        }.distinct().toList()
     }
     val enabled = remember(refresh) {
         val component = ComponentName(context, ControllerMapperService::class.java).flattenToString()
