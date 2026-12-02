@@ -40,11 +40,11 @@ class MainActivity : ComponentActivity() {
 private fun WonderAimApp(context: Context) {
     var tab by remember { mutableIntStateOf(0) }
     var refresh by remember { mutableIntStateOf(0) }
-    val controllers = remember(refresh) {
-        InputDevice.getDeviceIds().mapNotNull { id ->
-            InputDevice.getDevice(id)?.takeIf {
-                it.supportsSource(InputDevice.SOURCE_GAMEPAD) || it.supportsSource(InputDevice.SOURCE_JOYSTICK)
-            }?.name
+    val controllers: List<String> = remember(refresh) {
+        val deviceIds: IntArray = InputDevice.getDeviceIds()
+        deviceIds.mapNotNull { id: Int ->
+            val device: InputDevice? = InputDevice.getDevice(id)
+            if (device != null && (device.supportsSource(InputDevice.SOURCE_GAMEPAD) || device.supportsSource(InputDevice.SOURCE_JOYSTICK))) device.name else null
         }.distinct()
     }
     val enabled = remember(refresh) {
