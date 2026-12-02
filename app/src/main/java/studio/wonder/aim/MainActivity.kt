@@ -125,7 +125,7 @@ private fun WonderAimApp(context: Context) {
                 }
                 item {
                     Heading("CURRENT LIMITATIONS")
-                    Text("This prototype maps discrete buttons to screen taps. Analog-stick movement and camera aiming are not implemented yet. Default touch positions are a starter template and must be checked against your HUD.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+                    Text("Button presses map to screen taps. Left and right analog axes now generate movement and camera-drag gestures on Android 14+ when the accessibility service receives controller motion events. This is experimental gesture mapping, not guaranteed continuous joystick emulation; tune its touch points and test in Training mode.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
                 }
                 if (tab == 1) item { ProfileEditor(context) }
                 if (tab == 2) item { SetupGuide() }
@@ -180,6 +180,34 @@ private fun ProfileEditor(context: Context) {
                 }
             }
         }
+        AnalogEditor(prefs)
+    }
+}
+
+@Composable
+private fun AnalogEditor(prefs: android.content.SharedPreferences) {
+    Heading("ANALOG STICKS")
+    Text("Left stick controls movement. Right stick sends camera-drag gestures. Tune the touch start points and sensitivity to your Free Fire HUD.", color = Muted, fontSize = 12.sp)
+    listOf(
+        Triple("Left stick · movement", "move", 18),
+        Triple("Right stick · camera", "camera", 72)
+    ).forEach { (label, key, defaultX) ->
+        var x by remember { mutableFloatStateOf(prefs.getInt("${key}_x", defaultX).toFloat()) }
+        var y by remember { mutableFloatStateOf(prefs.getInt("${key}_y", if (key == "move") 78 else 50).toFloat()) }
+        var strength by remember { mutableFloatStateOf(prefs.getInt("${key}_strength", if (key == "move") 9 else 16).toFloat()) }
+        Surface(color = Panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(label, color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("Touch start · X ${x.toInt()}%  Y ${y.toInt()}%", color = Muted, fontSize = 11.sp)
+                Slider(value = x, onValueChange = { x = it }, valueRange = 0f..100f,
+                    onValueChangeFinished = { prefs.edit().putInt("${key}_x", x.toInt()).apply() })
+                Slider(value = y, onValueChange = { y = it }, valueRange = 0f..100f,
+                    onValueChangeFinished = { prefs.edit().putInt("${key}_y", y.toInt()).apply() })
+                Text("Sensitivity · ${strength.toInt()}", color = Muted, fontSize = 11.sp)
+                Slider(value = strength, onValueChange = { strength = it }, valueRange = 3f..30f,
+                    onValueChangeFinished = { prefs.edit().putInt("${key}_strength", strength.toInt()).apply() })
+            }
+        }
     }
 }
 
@@ -193,12 +221,14 @@ private fun SetupGuide() {
             "3. Enable Wonder Aim Controller Mapper. Android warns that accessibility services can perform gestures.",
             "4. Open Free Fire in landscape and enter Training mode.",
             "5. Adjust touch points in the Profile tab to match your HUD.",
-            "6. Disable the service if input behaves unexpectedly."
+            "6. In Profile → Analog Sticks, set the left movement and right camera touch points and sensitivity to match your HUD.",
+            "7. Android 14+ is required for accessibility motion-event delivery. Test in Training mode first.",
+            "8. Disable the service if input behaves unexpectedly."
         ).forEach { step ->
             Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
                 Text(step, color = Color.White, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(14.dp))
             }
         }
-        Text("No anti-cheat bypass or game modification is included. Game rules may restrict third-party input automation. Analog sticks are not supported in this prototype.", color = Muted, fontSize = 12.sp)
+        Text("No anti-cheat bypass or game modification is included. Game rules may restrict third-party input automation. Analog stick mapping uses Android 14+ accessibility motion events and experimental swipe gestures; it may not behave like a native held joystick in every game or Android build.", color = Muted, fontSize = 12.sp)
     }
 }
