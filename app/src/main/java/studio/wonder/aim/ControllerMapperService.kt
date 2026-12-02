@@ -46,8 +46,8 @@ class ControllerMapperService : AccessibilityService() {
         val axes = floatArrayOf(
             event.getAxisValue(MotionEvent.AXIS_X).coerceIn(-1f, 1f),
             event.getAxisValue(MotionEvent.AXIS_Y).coerceIn(-1f, 1f),
-            axisWithFallback(event, MotionEvent.AXIS_Z, MotionEvent.AXIS_RX),
-            axisWithFallback(event, MotionEvent.AXIS_RZ, MotionEvent.AXIS_RY)
+            axisWithFallback(event, MotionEvent.AXIS_RX, MotionEvent.AXIS_Z),
+            axisWithFallback(event, MotionEvent.AXIS_RY, MotionEvent.AXIS_RZ)
         )
         dispatchStick("move", axes[0], axes[1], 0, 1)
         dispatchStick("camera", axes[2], axes[3], 2, 3)
