@@ -6,6 +6,9 @@ import android.graphics.Path
 import android.graphics.PointF
 import android.os.Build
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -33,6 +36,7 @@ class ControllerMapperService : AccessibilityService() {
             else -> return false
         }
         performProfileTap(action)
+        if (action == "fire") vibrateController(event.deviceId)
         return true
     }
 
@@ -91,6 +95,14 @@ class ControllerMapperService : AccessibilityService() {
             .addStroke(GestureDescription.StrokeDescription(path, 0, 120))
             .build()
         dispatchGesture(gesture, null, null)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun vibrateController(deviceId: Int) {
+        val device = InputDevice.getDevice(deviceId) ?: return
+        val vibrator = if (Build.VERSION.SDK_INT >= 31) device.vibrator else device.vibrator
+        if (!vibrator.hasVibrator()) return
+        vibrator.vibrate(VibrationEffect.createOneShot(35L, VibrationEffect.DEFAULT_AMPLITUDE))
     }
 
     private fun performProfileTap(action: String) {
