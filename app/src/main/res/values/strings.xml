@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Wonder Aim</string>
+    <string name="accessibility_description">Maps selected gamepad buttons to screen taps using your saved Wonder Aim profile. Input stays on this device.</string>
+</resources>
