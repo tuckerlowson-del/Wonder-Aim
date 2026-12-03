@@ -150,18 +150,18 @@ private data class Mapping(val title: String, val key: String, val button: Strin
 private fun ProfileEditor(context: Context) {
     val prefs = remember { context.getSharedPreferences("profile_free_fire", Context.MODE_PRIVATE) }
     val mappings = listOf(
-        Mapping("Jump", "jump", "Cross (✕)", 88, 64),
-        Mapping("Crouch", "crouch", "Circle (○)", 88, 78),
-        Mapping("Reload", "reload", "Square (□)", 94, 48),
-        Mapping("Switch weapon", "weapon", "Triangle (△)", 94, 35),
-        Mapping("Utility", "utility", "L1", 72, 82),
-        Mapping("Alternate action", "alternate", "R1", 78, 82),
-        Mapping("Scope", "scope", "L2", 72, 38),
-        Mapping("Fire", "fire", "R2", 91, 64)
+        Mapping("Jump", "jump", "Cross (✕)", 95, 92),
+        Mapping("Crouch", "crouch", "Not mapped", 95, 92),
+        Mapping("Reload", "reload", "Not mapped", 83, 75),
+        Mapping("Switch weapon", "weapon", "Triangle (△)", 87, 16),
+        Mapping("Utility", "utility", "L1", 23, 92),
+        Mapping("Alternate action", "alternate", "R1 · FIRE", 83, 75),
+        Mapping("Scope", "scope", "L2", 95, 58),
+        Mapping("Fire", "fire", "Square (□) · Circle (○) · R1 · R2", 83, 75)
     )
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Heading("FREE FIRE · DUALSHOCK 4")
-        Text("Set each touch point as a percentage of the landscape screen. These are starter coordinates, not a universal verified HUD.", color = Muted, fontSize = 12.sp)
+        Text("Coordinates are prefilled from your Huawei screenshot. Cross jumps; Square, Circle, R1 and R2 all tap the fire control. Fine-tune if your HUD shifts.", color = Muted, fontSize = 12.sp)
         mappings.forEach { m ->
             var x by remember { mutableFloatStateOf(prefs.getInt("${m.key}_x", m.x0).toFloat()) }
             var y by remember { mutableFloatStateOf(prefs.getInt("${m.key}_y", m.y0).toFloat()) }
@@ -189,11 +189,11 @@ private fun AnalogEditor(prefs: android.content.SharedPreferences) {
     Heading("ANALOG STICKS")
     Text("Left stick controls movement. Right stick sends camera-drag gestures. Tune the touch start points and sensitivity to your Free Fire HUD.", color = Muted, fontSize = 12.sp)
     listOf(
-        Triple("Left stick · movement", "move", 18),
+        Triple("Left stick · movement", "move", 15),
         Triple("Right stick · camera", "camera", 72)
     ).forEach { (label, key, defaultX) ->
         var x by remember { mutableFloatStateOf(prefs.getInt("${key}_x", defaultX).toFloat()) }
-        var y by remember { mutableFloatStateOf(prefs.getInt("${key}_y", if (key == "move") 78 else 50).toFloat()) }
+        var y by remember { mutableFloatStateOf(prefs.getInt("${key}_y", if (key == "move") 71 else 50).toFloat()) }
         var strength by remember { mutableFloatStateOf(prefs.getInt("${key}_strength", if (key == "move") 9 else 16).toFloat()) }
         Surface(color = Panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
