@@ -9,6 +9,7 @@ import android.view.InputDevice
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,11 +18,14 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 
 private val Bg = Color(0xFF080B14)
 private val Panel = Color(0xFF121A2A)
@@ -150,18 +154,19 @@ private data class Mapping(val title: String, val key: String, val button: Strin
 private fun ProfileEditor(context: Context) {
     val prefs = remember { context.getSharedPreferences("profile_free_fire", Context.MODE_PRIVATE) }
     val mappings = listOf(
-        Mapping("Jump", "jump", "Cross (✕)", 95, 92),
-        Mapping("Crouch", "crouch", "Circle (○)", 95, 86),
-        Mapping("Reload / interact", "reload", "Square (□)", 83, 75),
-        Mapping("Next weapon", "weapon", "R1", 87, 16),
-        Mapping("Previous weapon", "previous", "L2", 80, 16),
-        Mapping("Aim down sights", "aim", "L1", 95, 58),
-        Mapping("Fire", "fire", "R2 HOLD TO FIRE", 83, 65),
-        Mapping("Pickaxe / weapon mode", "pickaxe", "Triangle (△)", 73, 16)
+        Mapping("Jump", "jump", "Cross (✕)", 96, 86),
+        Mapping("Crouch", "crouch", "Circle (○)", 96, 86),
+        Mapping("Reload / interact", "reload", "Square (□)", 90, 8),
+        Mapping("Next weapon", "weapon", "R1", 91, 12),
+        Mapping("Previous weapon", "previous", "L2", 91, 12),
+        Mapping("Aim down sights", "aim", "L1", 96, 56),
+        Mapping("Fire · hold", "fire", "R2 ONLY", 84, 72),
+        Mapping("Weapon / tool mode", "pickaxe", "Triangle (△)", 82, 16)
     )
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Heading("FREE FIRE · DUALSHOCK 4")
-        Text("L1 aims. Hold R2 to keep firing; release to stop. Cross jumps, Circle crouches, Square reloads/interacts, R1 cycles weapon, L2 selects the previous weapon, and Triangle switches weapon/tool. The on-screen markers follow these saved touch points.", color = Muted, fontSize = 12.sp)
+        HudLayoutEditor(prefs, mappings)
+        Text("Exact profile: R2 fire (hold), L1 aim, left stick move, right stick camera, R1 next weapon, L2 previous weapon, Cross jump, Circle crouch, Square reload/interact, Triangle weapon/tool mode. Drag the markers below to calibrate against your HUD.", color = Muted, fontSize = 12.sp)
         mappings.forEach { m ->
             var x by remember { mutableFloatStateOf(prefs.getInt("${m.key}_x", m.x0).toFloat()) }
             var y by remember { mutableFloatStateOf(prefs.getInt("${m.key}_y", m.y0).toFloat()) }
@@ -181,6 +186,51 @@ private fun ProfileEditor(context: Context) {
             }
         }
         AnalogEditor(prefs)
+    }
+}
+
+
+@Composable
+private fun HudLayoutEditor(prefs: android.content.SharedPreferences, mappings: List<Mapping>) {
+    val positions = remember {
+        androidx.compose.runtime.mutableStateMapOf<String, Offset>().apply {
+            mappings.forEach { item ->
+                put(item.key, Offset(prefs.getInt("${item.key}_x", item.x0).toFloat(), prefs.getInt("${item.key}_y", item.y0).toFloat()))
+            }
+            put("move", Offset(prefs.getInt("move_x", 15).toFloat(), prefs.getInt("move_y", 80).toFloat()))
+            put("camera", Offset(prefs.getInt("camera_x", 73).toFloat(), prefs.getInt("camera_y", 52).toFloat()))
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Heading("DRAG HUD MARKERS")
+        Text("Landscape layout · markers are draggable and saved automatically", color = Muted, fontSize = 11.sp)
+        BoxWithConstraints(Modifier.fillMaxWidth().height(220.dp).background(Color(0xFF202B39), RoundedCornerShape(16.dp))) {
+            val w = constraints.maxWidth.toFloat()
+            val h = constraints.maxHeight.toFloat()
+            Box(Modifier.fillMaxWidth().align(Alignment.Center).height(1.dp).background(Color(0x334DD8F0)))
+            Box(Modifier.fillMaxHeight().align(Alignment.Center).width(1.dp).background(Color(0x334DD8F0)))
+            val entries = mappings.map { Triple(it.key, it.title.uppercase(), Offset(it.x0.toFloat(), it.y0.toFloat())) } +
+                listOf(Triple("move", "MOVE", Offset(15f,80f)), Triple("camera", "LOOK", Offset(73f,52f)))
+            entries.forEach { (key, label, fallback) ->
+                val pos = positions[key] ?: fallback
+                Box(
+                    Modifier.offset {
+                        IntOffset((w * pos.x / 100f - 25.dp.toPx()).roundToInt(), (h * pos.y / 100f - 15.dp.toPx()).roundToInt())
+                    }.size(width = 50.dp, height = 30.dp)
+                    .background(if (key == "fire") Color(0xFF9A4650) else Color(0xDD14536A), RoundedCornerShape(8.dp))
+                    .pointerInput(key, w, h) {
+                        detectDragGestures { change, drag ->
+                            change.consume()
+                            val old = positions[key] ?: fallback
+                            val next = Offset((old.x + drag.x / w * 100f).coerceIn(0f,100f), (old.y + drag.y / h * 100f).coerceIn(0f,100f))
+                            positions[key] = next
+                            prefs.edit().putInt("${key}_x", next.x.roundToInt()).putInt("${key}_y", next.y.roundToInt()).apply()
+                        }
+                    },
+                    contentAlignment = Alignment.Center
+                ) { Text(label.take(7), color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold) }
+            }
+        }
     }
 }
 
