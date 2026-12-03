@@ -211,7 +211,7 @@ class ControllerMapperService : AccessibilityService() {
         leftY = normalized(event.getAxisValue(MotionEvent.AXIS_Y))
         rightX = normalized(axis(event, MotionEvent.AXIS_RX, MotionEvent.AXIS_Z))
         rightY = normalized(axis(event, MotionEvent.AXIS_RY, MotionEvent.AXIS_RZ))
-        if (fireAxisDown) startFrameLoop()
+        if (hasContinuousContact()) startFrameLoop() else handler.removeCallbacks(frame)
         dispatchFrame()
     }
 
@@ -324,6 +324,8 @@ class ControllerMapperService : AccessibilityService() {
                 if (pending || hasContinuousContact() || queuedTaps.isNotEmpty()) {
                     pending = false
                     dispatchFrame()
+                } else {
+                    handler.removeCallbacks(frame)
                 }
             }
             override fun onCancelled(gestureDescription: GestureDescription?) {
@@ -337,6 +339,7 @@ class ControllerMapperService : AccessibilityService() {
             inFlight = false
             moveStroke = null; lookStroke = null; fireStroke = null
             movePoint = null; lookPoint = null; firePoint = null
+            if (hasContinuousContact()) handler.postDelayed(frame, FRAME_MS)
         }
     }
 
