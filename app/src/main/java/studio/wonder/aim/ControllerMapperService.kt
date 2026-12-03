@@ -54,6 +54,7 @@ class ControllerMapperService : AccessibilityService() {
     private val queuedTaps = ArrayDeque<String>()
     private var activeDeviceId = -1
     private var previousAxisDown = false
+    private val legacyDpad = mutableSetOf<Int>()
     private val inputListener = object : InputManager.InputDeviceListener {
         override fun onInputDeviceAdded(deviceId: Int) = Unit
         override fun onInputDeviceChanged(deviceId: Int) = Unit
@@ -72,6 +73,13 @@ class ControllerMapperService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         showHudMarkers()
+        // Motion-event filtering is an Android 14+ capability. Do not request
+        // the flag on older releases; their button/key fallback remains active.
+        if (Build.VERSION.SDK_INT >= 34) {
+            serviceInfo = serviceInfo.apply {
+                flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_SEND_MOTION_EVENTS
+            }
+        }
         (getSystemService(INPUT_SERVICE) as? InputManager)?.registerInputDeviceListener(inputListener, handler)
     }
 
@@ -159,6 +167,18 @@ class ControllerMapperService : AccessibilityService() {
     override fun onInterrupt() { releaseAllContacts() }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
+        if (Build.VERSION.SDK_INT < 34 && event.keyCode in LEGACY_DPAD_KEYS) {
+            activeDeviceId = event.deviceId
+            if (event.action == KeyEvent.ACTION_DOWN) legacyDpad.add(event.keyCode)
+            else if (event.action == KeyEvent.ACTION_UP) legacyDpad.remove(event.keyCode)
+            leftX = ((if (KeyEvent.KEYCODE_DPAD_RIGHT in legacyDpad) 1 else 0) -
+                (if (KeyEvent.KEYCODE_DPAD_LEFT in legacyDpad) 1 else 0)).toFloat()
+            leftY = ((if (KeyEvent.KEYCODE_DPAD_DOWN in legacyDpad) 1 else 0) -
+                (if (KeyEvent.KEYCODE_DPAD_UP in legacyDpad) 1 else 0)).toFloat()
+            if (hasContinuousContact()) startFrameLoop() else handler.removeCallbacks(frame)
+            dispatchFrame()
+            return true
+        }
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_R2) {
             activeDeviceId = event.deviceId
             if (event.action == KeyEvent.ACTION_DOWN) {
@@ -369,6 +389,7 @@ class ControllerMapperService : AccessibilityService() {
         fireKeyDown = false
         fireAxisDown = false
         leftX = 0f; leftY = 0f; rightX = 0f; rightY = 0f
+        legacyDpad.clear()
         handler.removeCallbacks(frame)
         dispatchFrame()
     }
@@ -379,5 +400,9 @@ class ControllerMapperService : AccessibilityService() {
         private const val TRIGGER_THRESHOLD = 0.35f
         private const val FRAME_MS = 48L
         private const val TAP_MS = 55L
+        private val LEGACY_DPAD_KEYS = setOf(
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT
+        )
     }
 }
