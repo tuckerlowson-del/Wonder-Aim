@@ -151,17 +151,17 @@ private fun ProfileEditor(context: Context) {
     val prefs = remember { context.getSharedPreferences("profile_free_fire", Context.MODE_PRIVATE) }
     val mappings = listOf(
         Mapping("Jump", "jump", "Cross (✕)", 95, 92),
-        Mapping("Crouch", "crouch", "Not mapped", 95, 92),
-        Mapping("Reload", "reload", "Not mapped", 83, 75),
-        Mapping("Switch weapon", "weapon", "Triangle (△)", 87, 16),
-        Mapping("Utility", "utility", "L1", 23, 92),
-        Mapping("Alternate action", "alternate", "R1 · FIRE", 83, 75),
-        Mapping("Scope", "scope", "L2", 95, 58),
-        Mapping("Fire", "fire", "Square (□) · Circle (○) · R1 · R2", 83, 75)
+        Mapping("Crouch", "crouch", "Circle (○)", 95, 92),
+        Mapping("Reload / interact", "reload", "Square (□)", 83, 75),
+        Mapping("Next weapon", "weapon", "R1", 87, 16),
+        Mapping("Previous weapon", "previous", "L2 (optional)", 87, 16),
+        Mapping("Aim down sights", "aim", "L1", 95, 58),
+        Mapping("Fire", "fire", "R2 ONLY", 83, 75),
+        Mapping("Pickaxe / weapon mode", "pickaxe", "Triangle (△)", 87, 16)
     )
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Heading("FREE FIRE · DUALSHOCK 4")
-        Text("Coordinates are prefilled from your Huawei screenshot. Cross jumps; Square, Circle, R1 and R2 all tap the fire control. Fine-tune if your HUD shifts.", color = Muted, fontSize = 12.sp)
+        Text("Fortnite-style combat mapping adapted for Free Fire: L1 aims and R2 is the ONLY fire input. Cross jumps, Circle crouches, Square reloads/interacts, R1 cycles weapon, and Triangle switches weapon/tool. Adjust each touch point to match your HUD.", color = Muted, fontSize = 12.sp)
         mappings.forEach { m ->
             var x by remember { mutableFloatStateOf(prefs.getInt("${m.key}_x", m.x0).toFloat()) }
             var y by remember { mutableFloatStateOf(prefs.getInt("${m.key}_y", m.y0).toFloat()) }
