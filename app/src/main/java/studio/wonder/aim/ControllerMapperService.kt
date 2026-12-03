@@ -116,6 +116,13 @@ class ControllerMapperService : AccessibilityService() {
         try {
             getSystemService(WindowManager::class.java).addView(markerView, params)
             hudOverlay = markerView
+            handler.post(object : Runnable {
+                override fun run() {
+                    if (hudOverlay !== markerView) return
+                    markerView.invalidate()
+                    handler.postDelayed(this, 500L)
+                }
+            })
         } catch (_: Exception) {
             hudOverlay = null
         }
