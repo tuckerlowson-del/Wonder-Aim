@@ -151,17 +151,17 @@ private fun ProfileEditor(context: Context) {
     val prefs = remember { context.getSharedPreferences("profile_free_fire", Context.MODE_PRIVATE) }
     val mappings = listOf(
         Mapping("Jump", "jump", "Cross (✕)", 95, 92),
-        Mapping("Crouch", "crouch", "Circle (○)", 95, 92),
+        Mapping("Crouch", "crouch", "Circle (○)", 95, 86),
         Mapping("Reload / interact", "reload", "Square (□)", 83, 75),
         Mapping("Next weapon", "weapon", "R1", 87, 16),
-        Mapping("Previous weapon", "previous", "L2 (optional)", 87, 16),
+        Mapping("Previous weapon", "previous", "L2", 80, 16),
         Mapping("Aim down sights", "aim", "L1", 95, 58),
-        Mapping("Fire", "fire", "R2 ONLY", 83, 75),
-        Mapping("Pickaxe / weapon mode", "pickaxe", "Triangle (△)", 87, 16)
+        Mapping("Fire", "fire", "R2 HOLD TO FIRE", 83, 65),
+        Mapping("Pickaxe / weapon mode", "pickaxe", "Triangle (△)", 73, 16)
     )
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Heading("FREE FIRE · DUALSHOCK 4")
-        Text("Fortnite-style combat mapping adapted for Free Fire: L1 aims and R2 is the ONLY fire input. Cross jumps, Circle crouches, Square reloads/interacts, R1 cycles weapon, and Triangle switches weapon/tool. Adjust each touch point to match your HUD.", color = Muted, fontSize = 12.sp)
+        Text("L1 aims. Hold R2 to keep firing; release to stop. Cross jumps, Circle crouches, Square reloads/interacts, R1 cycles weapon, L2 selects the previous weapon, and Triangle switches weapon/tool. The on-screen markers follow these saved touch points.", color = Muted, fontSize = 12.sp)
         mappings.forEach { m ->
             var x by remember { mutableFloatStateOf(prefs.getInt("${m.key}_x", m.x0).toFloat()) }
             var y by remember { mutableFloatStateOf(prefs.getInt("${m.key}_y", m.y0).toFloat()) }
@@ -223,7 +223,7 @@ private fun SetupGuide() {
             "5. Adjust touch points in the Profile tab to match your HUD.",
             "6. In Profile → Analog Sticks, set the left movement and right camera touch points and sensitivity to match your HUD.",
             "7. Android 14+ is required for accessibility motion-event delivery. Test in Training mode first.",
-            "8. Disable the service if input behaves unexpectedly."
+            "8. Enable Free Fire's own aim-assist option in its control settings if available; Wonder Aim does not inject aim-lock or modify the game.\n9. Disable the service if input behaves unexpectedly."
         ).forEach { step ->
             Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
                 Text(step, color = Color.White, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(14.dp))
