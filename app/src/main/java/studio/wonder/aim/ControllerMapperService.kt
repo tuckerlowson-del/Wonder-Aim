@@ -35,7 +35,7 @@ class ControllerMapperService : AccessibilityService() {
     private fun showHudOverlay() {
         if (hudOverlay != null) return
         val panel = TextView(this).apply {
-            text = "WONDER AIM  ·  FREE FIRE\n✕  ○  R1  R2   →   FIRE\nL STICK  →  MOVE   ·   R STICK  →  AIM"
+            text = "WONDER AIM  ·  FREE FIRE\nL1  →  AIM       R2  →  FIRE\n✕ JUMP  ·  ○ CROUCH  ·  □ RELOAD\nL STICK  →  MOVE   ·   R STICK  →  LOOK"
             setTextColor(AndroidColor.WHITE)
             textSize = 11f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -82,14 +82,14 @@ class ControllerMapperService : AccessibilityService() {
     override fun onKeyEvent(event: KeyEvent): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) return false
         val action = when (event.keyCode) {
-            KeyEvent.KEYCODE_BUTTON_A -> "jump"
-            KeyEvent.KEYCODE_BUTTON_B -> "fire"
-            KeyEvent.KEYCODE_BUTTON_X -> "fire"
-            KeyEvent.KEYCODE_BUTTON_Y -> "weapon"
-            KeyEvent.KEYCODE_BUTTON_L1 -> "utility"
-            KeyEvent.KEYCODE_BUTTON_R1 -> "fire"
-            KeyEvent.KEYCODE_BUTTON_L2 -> "scope"
-            KeyEvent.KEYCODE_BUTTON_R2 -> "fire"
+            KeyEvent.KEYCODE_BUTTON_A -> "jump"          // Cross
+            KeyEvent.KEYCODE_BUTTON_B -> "crouch"        // Circle
+            KeyEvent.KEYCODE_BUTTON_X -> "reload"        // Square
+            KeyEvent.KEYCODE_BUTTON_Y -> "pickaxe"       // Triangle
+            KeyEvent.KEYCODE_BUTTON_L1 -> "aim"           // Aim
+            KeyEvent.KEYCODE_BUTTON_R1 -> "weapon"        // Next weapon
+            KeyEvent.KEYCODE_BUTTON_L2 -> "previous"      // Previous weapon
+            KeyEvent.KEYCODE_BUTTON_R2 -> "fire"          // ONLY fire input
             else -> return false
         }
         performProfileTap(action)
@@ -167,8 +167,8 @@ class ControllerMapperService : AccessibilityService() {
         val defaults = mapOf(
             "jump" to PointF(95f, 92f), "crouch" to PointF(95f, 92f),
             "reload" to PointF(83f, 75f), "weapon" to PointF(87f, 16f),
-            "utility" to PointF(23f, 92f), "alternate" to PointF(83f, 75f),
-            "scope" to PointF(95f, 58f), "fire" to PointF(83f, 75f)
+            "pickaxe" to PointF(87f, 16f), "aim" to PointF(95f, 58f),
+            "previous" to PointF(87f, 16f), "fire" to PointF(83f, 75f)
         )
         val point = defaults[action] ?: return
         val xPct = prefs.getInt("${action}_x", point.x.toInt()).coerceIn(0, 100) / 100f
