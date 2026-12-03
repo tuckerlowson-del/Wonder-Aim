@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import android.graphics.PointF
+import android.hardware.input.InputManager
 import android.graphics.PixelFormat
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -52,6 +53,14 @@ class ControllerMapperService : AccessibilityService() {
     private var pending = false
     private val queuedTaps = ArrayDeque<String>()
     private var activeDeviceId = -1
+    private var previousAxisDown = false
+    private val inputListener = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = Unit
+        override fun onInputDeviceChanged(deviceId: Int) = Unit
+        override fun onInputDeviceRemoved(deviceId: Int) {
+            if (deviceId == activeDeviceId) releaseAllContacts()
+        }
+    }
 
     private val frame = object : Runnable {
         override fun run() {
@@ -63,6 +72,7 @@ class ControllerMapperService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         showHudMarkers()
+        (getSystemService(INPUT_SERVICE) as? InputManager)?.registerInputDeviceListener(inputListener, handler)
     }
 
     private fun showHudMarkers() {
@@ -138,6 +148,7 @@ class ControllerMapperService : AccessibilityService() {
 
     override fun onDestroy() {
         releaseAllContacts()
+        (getSystemService(INPUT_SERVICE) as? InputManager)?.unregisterInputDeviceListener(inputListener)
         overlay?.let { try { getSystemService(WindowManager::class.java).removeView(it) } catch (_: Exception) {} }
         overlay = null
         handler.removeCallbacksAndMessages(null)
@@ -190,8 +201,12 @@ class ControllerMapperService : AccessibilityService() {
         activeDeviceId = event.deviceId
         if (event.action != MotionEvent.ACTION_MOVE) return
 
-        val trigger = event.getAxisValue(MotionEvent.AXIS_RTRIGGER)
+        val trigger = maxOf(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS))
         fireAxisDown = trigger > TRIGGER_THRESHOLD
+        val previousTrigger = maxOf(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE))
+        val previousNow = previousTrigger > TRIGGER_THRESHOLD
+        if (previousNow && !previousAxisDown) { queuedTaps.addLast("previous"); dispatchFrame() }
+        previousAxisDown = previousNow
         leftX = normalized(event.getAxisValue(MotionEvent.AXIS_X))
         leftY = normalized(event.getAxisValue(MotionEvent.AXIS_Y))
         rightX = normalized(axis(event, MotionEvent.AXIS_RX, MotionEvent.AXIS_Z))
@@ -264,7 +279,7 @@ class ControllerMapperService : AccessibilityService() {
 
         val moveActive = abs(leftX) > 0f || abs(leftY) > 0f
         val lookActive = abs(rightX) > 0f || abs(rightY) > 0f
-        addContinuous("move", moveActive, leftX, leftY, moveStroke, movePoint, 15, 82, "move_strength", 12) { s, p -> nextMove = s; nextMovePoint = p }
+        addContinuous("move", moveActive, leftX, leftY, moveStroke, movePoint, 15, 80, "move_strength", 12) { s, p -> nextMove = s; nextMovePoint = p }
         addContinuous("camera", lookActive, rightX, rightY, lookStroke, lookPoint, 73, 52, "camera_strength", 22) { s, p -> nextLook = s; nextLookPoint = p }
 
         val fireActive = fireKeyDown || fireAxisDown
@@ -327,7 +342,7 @@ class ControllerMapperService : AccessibilityService() {
 
     private fun actionPoint(key: String, prefs: android.content.SharedPreferences): PointF? {
         val defaults = mapOf(
-            "jump" to (96 to 87), "crouch" to (96 to 84), "reload" to (90 to 8),
+            "jump" to (96 to 86), "crouch" to (96 to 86), "reload" to (90 to 8),
             "weapon" to (84 to 18), "previous" to (96 to 18), "aim" to (95 to 56),
             "pickaxe" to (75 to 18), "dpad_up" to (50 to 50), "dpad_down" to (50 to 50),
             "dpad_left" to (50 to 50), "dpad_right" to (50 to 50)
