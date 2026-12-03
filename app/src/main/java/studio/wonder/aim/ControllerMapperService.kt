@@ -29,7 +29,16 @@ class ControllerMapperService : AccessibilityService() {
     private var hudOverlay: View? = null
     private val handler = Handler(Looper.getMainLooper())
     private var fireHeld = false
+    private var fireKeyHeld = false
+    private var fireAxisHeld = false
     private var fireDeviceId = -1
+    private var moveStroke: GestureDescription.StrokeDescription? = null
+    private var cameraStroke: GestureDescription.StrokeDescription? = null
+    private var moveEndpoint: PointF? = null
+    private var cameraEndpoint: PointF? = null
+    private var stickGestureInFlight = false
+    private var stickUpdatePending = false
+    private val stickAxes = FloatArray(4)
 
     private val repeatFire = object : Runnable {
         override fun run() {
@@ -126,8 +135,13 @@ class ControllerMapperService : AccessibilityService() {
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_R2) {
-            if (event.action == KeyEvent.ACTION_DOWN) startFire(event.deviceId)
-            else if (event.action == KeyEvent.ACTION_UP) stopFire()
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                fireKeyHeld = true
+                startFire(event.deviceId)
+            } else if (event.action == KeyEvent.ACTION_UP) {
+                fireKeyHeld = false
+                if (!fireAxisHeld) stopFire()
+            }
             return true
         }
         if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) return false
@@ -165,7 +179,8 @@ class ControllerMapperService : AccessibilityService() {
     override fun onMotionEvent(event: MotionEvent) {
         if (Build.VERSION.SDK_INT < 34) return
         val trigger = event.getAxisValue(MotionEvent.AXIS_RTRIGGER)
-        if (trigger > TRIGGER_THRESHOLD) startFire(event.deviceId) else if (fireHeld && trigger <= TRIGGER_THRESHOLD) stopFire()
+        fireAxisHeld = trigger > TRIGGER_THRESHOLD
+        if (fireAxisHeld) startFire(event.deviceId) else if (!fireKeyHeld && fireHeld) stopFire()
         if (event.action != MotionEvent.ACTION_MOVE) return
         val device = InputDevice.getDevice(event.deviceId) ?: return
         if (!device.supportsSource(InputDevice.SOURCE_JOYSTICK) &&
@@ -253,7 +268,7 @@ class ControllerMapperService : AccessibilityService() {
         val device = InputDevice.getDevice(deviceId) ?: return
         val vibrator = device.vibrator
         if (!vibrator.hasVibrator()) return
-        vibrator.vibrate(VibrationEffect.createOneShot(VIBRATION_MS, VibrationEffect.DEFAULT_AMPLITUDE))
+        vibrator.vibrate(VibrationEffect.createOneShot(VIBRATION_MS, 255))
     }
 
     private fun performProfileTap(action: String) {
