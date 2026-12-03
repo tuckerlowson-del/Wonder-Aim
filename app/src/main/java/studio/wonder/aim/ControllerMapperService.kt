@@ -177,8 +177,9 @@ class ControllerMapperService : AccessibilityService() {
             axisWithFallback(event, MotionEvent.AXIS_RX, MotionEvent.AXIS_Z),
             axisWithFallback(event, MotionEvent.AXIS_RY, MotionEvent.AXIS_RZ)
         )
-        dispatchStick("move", axes[0], axes[1], 0, 1)
-        dispatchStick("camera", axes[2], axes[3], 2, 3)
+        for (i in 0..3) stickAxes[i] = axes[i]
+        stickUpdatePending = true
+        dispatchCombinedStickGesture()
     }
 
     private fun axisWithFallback(event: MotionEvent, primary: Int, fallback: Int): Float {
@@ -186,39 +187,65 @@ class ControllerMapperService : AccessibilityService() {
         return (if (abs(value) > 0.001f) value else event.getAxisValue(fallback)).coerceIn(-1f, 1f)
     }
 
-    private fun dispatchStick(profile: String, x: Float, y: Float, ix: Int, iy: Int) {
-        if (abs(x) < DEAD_ZONE && abs(y) < DEAD_ZONE) {
-            previous[ix] = x; previous[iy] = y
-            return
-        }
-        if (abs(x - previous[ix]) < 0.035f && abs(y - previous[iy]) < 0.035f) return
-        previous[ix] = x; previous[iy] = y
-        val slot = if (ix == 0) 0 else 1
-        val now = SystemClock.uptimeMillis()
-        if (now - lastDispatch[slot] < DISPATCH_INTERVAL) return
-        lastDispatch[slot] = now
-        performAnalogSwipe(profile, x, y)
-    }
-
-    private fun performAnalogSwipe(profile: String, x: Float, y: Float) {
+    // Continue both virtual touch strokes so the game sees held joystick drags.
+    private fun dispatchCombinedStickGesture() {
+        if (stickGestureInFlight || !stickUpdatePending) return
+        stickUpdatePending = false
         val prefs = getSharedPreferences("profile_free_fire", MODE_PRIVATE)
-        val defaultX = if (profile == "move") 15 else 72
-        val defaultY = if (profile == "move") 71 else 50
-        val centerX = prefs.getInt("${profile}_x", defaultX).coerceIn(0, 100) / 100f
-        val centerY = prefs.getInt("${profile}_y", defaultY).coerceIn(0, 100) / 100f
-        val strength = prefs.getInt("${profile}_strength", if (profile == "move") 12 else 22)
-            .coerceIn(3, 35) / 100f
         val width = resources.displayMetrics.widthPixels.toFloat()
         val height = resources.displayMetrics.heightPixels.toFloat()
-        val startX = width * centerX
-        val startY = height * centerY
-        val endX = (startX + x * width * strength).coerceIn(1f, width - 1f)
-        val endY = (startY + y * height * strength).coerceIn(1f, height - 1f)
-        val path = Path().apply { moveTo(startX, startY); lineTo(endX, endY) }
-        val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0, 260))
-            .build()
-        dispatchGesture(gesture, null, null)
+        val builder = GestureDescription.Builder()
+        var nextMove: GestureDescription.StrokeDescription? = null
+        var nextCamera: GestureDescription.StrokeDescription? = null
+        var nextMoveEnd: PointF? = null
+        var nextCameraEnd: PointF? = null
+        var added = false
+
+        fun addStick(profile: String, ax: Float, ay: Float, current: GestureDescription.StrokeDescription?, endpoint: PointF?, dx: Int, dy: Int, defaultStrength: Int, save: (GestureDescription.StrokeDescription?, PointF?) -> Unit) {
+            val active = abs(ax) >= DEAD_ZONE || abs(ay) >= DEAD_ZONE
+            if (!active && current == null) { save(null, null); return }
+            val cx = width * prefs.getInt(profile + "_x", dx).coerceIn(0, 100) / 100f
+            val cy = height * prefs.getInt(profile + "_y", dy).coerceIn(0, 100) / 100f
+            val strength = prefs.getInt(profile + "_strength", defaultStrength).coerceIn(3, 40) / 100f
+            val target = if (active) PointF((cx + ax * width * strength).coerceIn(1f, width - 1f), (cy + ay * height * strength).coerceIn(1f, height - 1f)) else (endpoint ?: PointF(cx, cy))
+            val path = Path()
+            val stroke: GestureDescription.StrokeDescription
+            if (current == null) {
+                path.moveTo(cx, cy); path.lineTo(target.x, target.y)
+                stroke = GestureDescription.StrokeDescription(path, 0, 80, active)
+            } else {
+                val from = endpoint ?: target
+                path.moveTo(from.x, from.y); path.lineTo(target.x, target.y)
+                stroke = current.continueStroke(path, 0, 80, active)
+            }
+            builder.addStroke(stroke)
+            save(if (active) stroke else null, if (active) target else null)
+            added = true
+        }
+
+        addStick("move", stickAxes[0], stickAxes[1], moveStroke, moveEndpoint, 15, 71, 12) { s, p -> nextMove = s; nextMoveEnd = p }
+        addStick("camera", stickAxes[2], stickAxes[3], cameraStroke, cameraEndpoint, 72, 50, 22) { s, p -> nextCamera = s; nextCameraEnd = p }
+        if (!added) return
+        stickGestureInFlight = true
+        val accepted = dispatchGesture(builder.build(), object : GestureResultCallback() {
+            override fun onCompleted(gestureDescription: GestureDescription?) {
+                moveStroke = nextMove; cameraStroke = nextCamera
+                moveEndpoint = nextMoveEnd; cameraEndpoint = nextCameraEnd
+                stickGestureInFlight = false
+                if (stickUpdatePending) dispatchCombinedStickGesture()
+            }
+            override fun onCancelled(gestureDescription: GestureDescription?) {
+                moveStroke = null; cameraStroke = null
+                moveEndpoint = null; cameraEndpoint = null
+                stickGestureInFlight = false
+                if (stickUpdatePending) dispatchCombinedStickGesture()
+            }
+        }, null)
+        if (!accepted) {
+            moveStroke = null; cameraStroke = null
+            moveEndpoint = null; cameraEndpoint = null
+            stickGestureInFlight = false
+        }
     }
 
     @Suppress("DEPRECATION")
