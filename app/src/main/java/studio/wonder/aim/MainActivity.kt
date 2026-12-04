@@ -37,6 +37,7 @@ private val Purple = Color(0xFF9B8CFF)
 private val Muted = Color(0xFF9AA8BE)
 private val Good = Color(0xFF70E3B1)
 private val Warn = Color(0xFFFFC36B)
+private val Danger = Color(0xFFFF6B6B)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -57,18 +58,10 @@ private fun WonderAimApp(context: Context) {
                 val isController = device.supportsSource(InputDevice.SOURCE_GAMEPAD) ||
                     device.supportsSource(InputDevice.SOURCE_JOYSTICK)
                 if (isController) {
-                    add(
-                        ControllerInfo(
-                            id = id,
-                            name = device.name,
-                            vendor = device.vendorId,
-                            product = device.productId,
-                            hasVibe = device.vibrator.hasVibrator()
-                        )
-                    )
+                    add(ControllerInfo(id, device.name, device.vendorId, device.productId, device.vibrator.hasVibrator()))
                 }
             }
-        }.distinctBy { controller -> controller.name }
+        }.distinctBy { it.name }
     }
 
     val enabled = remember(refresh) {
@@ -99,6 +92,7 @@ private fun WonderAimApp(context: Context) {
                 when (tab) {
                     0 -> {
                         item { ProfileCard() }
+                        item { StopRestartCard() }
                         item { ControllerStatusCard(controllers) { refresh++ } }
                         item { MapperStatusCard(context, enabled) { refresh++ } }
                         item { QuickActions() }
@@ -125,7 +119,7 @@ private data class ControllerInfo(val id: Int, val name: String, val vendor: Int
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("WONDER STUDIOS", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-            Text("Wonder Aim", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Wonder Aim 0.3.0", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
             Text("PS4 DualShock 4 · Free Fire (regular)", color = Muted, fontSize = 13.sp)
         }
         Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFF172B3A)) {
@@ -139,10 +133,34 @@ private data class ControllerInfo(val id: Int, val name: String, val vendor: Int
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("ACTIVE PROFILE", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
             Text("Free Fire · Regular", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Text("R2 = Fire (hold) · L1 = Aim · Sticks = Move / Look", color = Muted, fontSize = 13.sp)
+            Text("R2 = Fire · L2 = Aim · L3 = Sprint · Sticks = Move / Look", color = Muted, fontSize = 13.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("NO ROOT"); Chip("NO PAYMENT"); Chip("ACCESSIBILITY")
             }
+        }
+    }
+}
+
+@Composable private fun StopRestartCard() {
+    Heading("MAPPER CONTROL")
+    Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Use these if shooting sticks or movement freezes.", color = Muted, fontSize = 13.sp)
+            Button(
+                onClick = { ControllerMapperService.instance?.stopMapper() },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Danger)
+            ) {
+                Text("STOP MAPPER", fontWeight = FontWeight.Bold)
+            }
+            Button(
+                onClick = { ControllerMapperService.instance?.restartMapper() },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Accent)
+            ) {
+                Text("RESTART MAPPER", fontWeight = FontWeight.Bold, color = Color.Black)
+            }
+            Text("Stop releases every touch immediately. Restart clears state and re-enables mapping.", color = Muted, fontSize = 12.sp)
         }
     }
 }
@@ -168,15 +186,14 @@ private data class ControllerInfo(val id: Int, val name: String, val vendor: Int
 }
 
 @Composable private fun MapperStatusCard(context: Context, enabled: Boolean, onRefresh: () -> Unit) {
-    Heading("MAPPER")
+    Heading("SERVICE")
     Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(if (enabled) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber, null, tint = if (enabled) Good else Warn)
                 Spacer(Modifier.width(10.dp))
-                Text(if (enabled) "Service enabled" else "Accessibility permission required", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text(if (enabled) "Accessibility service enabled" else "Accessibility permission required", color = Color.White, fontWeight = FontWeight.SemiBold)
             }
-            Text("Android requires manual enable of Accessibility services.", color = Muted, fontSize = 13.sp)
             Button(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) {
                 Text(if (enabled) "Review accessibility" else "Enable mapper")
             }
@@ -186,29 +203,38 @@ private data class ControllerInfo(val id: Int, val name: String, val vendor: Int
 }
 
 @Composable private fun QuickActions() {
-    Heading("QUICK")
+    Heading("QUICK SETUP")
     Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
-            Text("1. Enable the service above.\n2. Open Free Fire → Training.\n3. Calibrate HUD markers on the HUD tab.\n4. Test sticks + R2 hold on the Pad tab.",
+            Text("1. Enable the Accessibility service.\n2. Open Free Fire → Training.\n3. HUD tab → drag markers onto real buttons.\n4. Test left stick, right stick, L2 aim, R2 fire.\n5. Use STOP MAPPER if anything sticks.",
                 color = Muted, fontSize = 13.sp, lineHeight = 18.sp)
         }
     }
 }
 
 @Composable private fun ControllerTester(controllers: List<ControllerInfo>) {
-    Heading("LIVE CONTROLLER TEST")
+    Heading("MAPPING (CONFIRMED)")
     Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (controllers.isEmpty()) Text("Connect a DualShock 4 first.", color = Muted)
             else {
-                Text("Buttons/axes are consumed by the Accessibility service when enabled. Test in Free Fire Training.", color = Muted, fontSize = 13.sp)
                 controllers.forEach {
                     Text(it.name, color = Color.White, fontWeight = FontWeight.SemiBold)
-                    Text("ID ${it.id} · Vendor ${it.vendor} · Product ${it.product}", color = Muted, fontSize = 12.sp)
-                    Text(if (it.hasVibe) "Vibration motor present" else "No vibration motor", color = if (it.hasVibe) Good else Muted, fontSize = 12.sp)
+                    Text("ID ${it.id} · vibe=${it.hasVibe}", color = Muted, fontSize = 12.sp)
                 }
-                Text("Mapping:\nR2 → Fire (hold)\nL1 → Aim\nLeft stick → Move\nRight stick → Camera\nR1 → Next weapon\nL2 → Previous\n✕ → Jump\n○ → Crouch\n□ → Reload\n△ → Mode",
-                    color = Accent, fontSize = 12.sp, lineHeight = 18.sp)
+                Text(
+                    "Left stick → Move\n" +
+                    "L3 (stick press) → Sprint\n" +
+                    "Right stick → Camera\n" +
+                    "L2 → Aim (hold)\n" +
+                    "R2 → Fire (hold)\n" +
+                    "R1 → Next weapon\n" +
+                    "✕ → Jump\n" +
+                    "○ → Crouch\n" +
+                    "□ → Reload\n" +
+                    "△ → Mode",
+                    color = Accent, fontSize = 13.sp, lineHeight = 19.sp
+                )
             }
         }
     }
@@ -218,7 +244,7 @@ private data class ControllerInfo(val id: Int, val name: String, val vendor: Int
     Heading("VIBRATION")
     Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("R2 triggers ~1.8s vibration when the controller has a motor. Intensity adjustable in Setup.", color = Muted, fontSize = 13.sp)
+            Text("R2 starts continuous vibration while held and stops on release (if the controller motor is available).", color = Muted, fontSize = 13.sp)
             Button(onClick = { ControllerMapperService.instance?.testVibration() }, modifier = Modifier.fillMaxWidth()) {
                 Text("Test vibration")
             }
@@ -231,18 +257,18 @@ private data class Mapping(val title: String, val key: String, val button: Strin
 @Composable private fun ProfileEditor(context: Context) {
     val prefs = remember { context.getSharedPreferences(ControllerMapperService.PREFS, Context.MODE_PRIVATE) }
     val mappings = listOf(
-        Mapping("Jump", "jump", "Cross (✕)", 96, 87),
-        Mapping("Crouch", "crouch", "Circle (○)", 96, 84),
-        Mapping("Reload", "reload", "Square (□)", 90, 8),
-        Mapping("Next weapon", "weapon", "R1", 84, 18),
-        Mapping("Previous weapon", "previous", "L2", 96, 18),
-        Mapping("Aim", "aim", "L1", 95, 56),
-        Mapping("Fire · hold only", "fire", "R2 ONLY", 84, 72),
-        Mapping("Mode", "pickaxe", "Triangle (△)", 75, 18)
+        Mapping("Jump", "jump", "Cross (✕)", 92, 88),
+        Mapping("Crouch", "crouch", "Circle (○)", 92, 78),
+        Mapping("Reload", "reload", "Square (□)", 88, 12),
+        Mapping("Next weapon", "weapon", "R1", 82, 22),
+        Mapping("Aim", "aim", "L2", 90, 55),
+        Mapping("Fire · hold", "fire", "R2", 86, 75),
+        Mapping("Mode", "pickaxe", "Triangle (△)", 72, 22),
+        Mapping("Sprint", "sprint", "L3", 14, 68)
     )
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Heading("FREE FIRE · DUALSHOCK 4")
-        Text("R2 is the only fire button and stays held. Drag markers or use sliders. Positions are % of screen.", color = Muted, fontSize = 12.sp)
+        Text("Drag markers or use sliders. Positions are % of screen. Defaults taken from your HUD screenshot.", color = Muted, fontSize = 12.sp)
         HudLayoutEditor(prefs, mappings)
         mappings.forEach { m ->
             var x by remember { mutableFloatStateOf(prefs.getInt("${m.key}_x", m.x0).toFloat()) }
@@ -274,8 +300,8 @@ private data class Mapping(val title: String, val key: String, val button: Strin
     val positions = remember {
         mutableStateMapOf<String, Offset>().apply {
             mappings.forEach { put(it.key, Offset(prefs.getInt("${it.key}_x", it.x0).toFloat(), prefs.getInt("${it.key}_y", it.y0).toFloat())) }
-            put("move", Offset(prefs.getInt("move_x", 15).toFloat(), prefs.getInt("move_y", 78).toFloat()))
-            put("camera", Offset(prefs.getInt("camera_x", 72).toFloat(), prefs.getInt("camera_y", 48).toFloat()))
+            put("move", Offset(prefs.getInt("move_x", 14).toFloat(), prefs.getInt("move_y", 80).toFloat()))
+            put("camera", Offset(prefs.getInt("camera_x", 70).toFloat(), prefs.getInt("camera_y", 48).toFloat()))
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -287,7 +313,7 @@ private data class Mapping(val title: String, val key: String, val button: Strin
             Box(Modifier.fillMaxWidth().align(Alignment.Center).height(1.dp).background(Color(0x334DD8F0)))
             Box(Modifier.fillMaxHeight().align(Alignment.Center).width(1.dp).background(Color(0x334DD8F0)))
             val entries = mappings.map { Triple(it.key, it.title.uppercase().take(6), Offset(it.x0.toFloat(), it.y0.toFloat())) } +
-                listOf(Triple("move", "MOVE", Offset(15f, 78f)), Triple("camera", "LOOK", Offset(72f, 48f)))
+                listOf(Triple("move", "MOVE", Offset(14f, 80f)), Triple("camera", "LOOK", Offset(70f, 48f)))
             entries.forEach { (key, label, fallback) ->
                 val pos = positions[key] ?: fallback
                 Box(
@@ -313,11 +339,11 @@ private data class Mapping(val title: String, val key: String, val button: Strin
 
 @Composable private fun AnalogEditor(prefs: android.content.SharedPreferences) {
     Heading("ANALOG STICKS")
-    Text("Left = movement, Right = camera. Both + R2 can be active together.", color = Muted, fontSize = 12.sp)
-    listOf(Triple("Left stick · movement", "move", 15), Triple("Right stick · camera", "camera", 72)).forEach { (label, key, defaultX) ->
+    Text("Left = movement, Right = camera. Both can be active with Aim/Fire.", color = Muted, fontSize = 12.sp)
+    listOf(Triple("Left stick · movement", "move", 14), Triple("Right stick · camera", "camera", 70)).forEach { (label, key, defaultX) ->
         var x by remember { mutableFloatStateOf(prefs.getInt("${key}_x", defaultX).toFloat()) }
-        var y by remember { mutableFloatStateOf(prefs.getInt("${key}_y", if (key == "move") 78 else 48).toFloat()) }
-        var strength by remember { mutableFloatStateOf(prefs.getInt("${key}_strength", if (key == "move") 14 else 24).toFloat()) }
+        var y by remember { mutableFloatStateOf(prefs.getInt("${key}_y", if (key == "move") 80 else 48).toFloat()) }
+        var strength by remember { mutableFloatStateOf(prefs.getInt("${key}_strength", if (key == "move") 16 else 26).toFloat()) }
         Surface(color = Panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(label, color = Color.White, fontWeight = FontWeight.SemiBold)
@@ -341,7 +367,7 @@ private data class Mapping(val title: String, val key: String, val button: Strin
 
 @Composable private fun SettingsScreen(context: Context) {
     val prefs = remember { context.getSharedPreferences(ControllerMapperService.PREFS, Context.MODE_PRIVATE) }
-    var vibe by remember { mutableIntStateOf(prefs.getInt("vibe_intensity", 180)) }
+    var vibe by remember { mutableIntStateOf(prefs.getInt("vibe_intensity", 160)) }
     Heading("SETTINGS")
     Surface(color = Panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -360,9 +386,9 @@ private data class Mapping(val title: String, val key: String, val button: Strin
         "2. Home → Enable mapper → turn on Wonder Aim in Accessibility.",
         "3. Open Free Fire (regular) in landscape → Training.",
         "4. HUD tab → drag markers onto the real on-screen controls.",
-        "5. Test left stick, right stick and R2 hold together.",
-        "6. Android 14+ gives best stick experience; older versions use D-pad fallback.",
-        "7. Disable the service if anything feels stuck."
+        "5. Test left stick, right stick, L2 aim and R2 fire.",
+        "6. If shooting sticks → press STOP MAPPER, then RESTART MAPPER.",
+        "7. Android 14+ gives best stick experience; older versions use D-pad fallback."
     ).forEach { step ->
         Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
             Text(step, color = Color.White, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(14.dp))
@@ -371,26 +397,33 @@ private data class Mapping(val title: String, val key: String, val button: Strin
 }
 
 @Composable private fun DiagnosticsScreen(controllers: List<ControllerInfo>, enabled: Boolean) {
-    Heading("DIAGNOSTICS")
+    val svc = ControllerMapperService.instance
+    Heading("LIVE DIAGNOSTICS")
     Surface(color = Panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             DiagLine("Android", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             DiagLine("Device", "${Build.MANUFACTURER} ${Build.MODEL}")
             DiagLine("Service", if (enabled) "ENABLED" else "DISABLED")
+            DiagLine("Mapper running", if (svc?.diagEnabled() == true) "YES" else "STOPPED")
             DiagLine("Controllers", "${controllers.size}")
             controllers.forEach { DiagLine("  ${it.name}", "id=${it.id} vibe=${it.hasVibe}") }
-            DiagLine("minSdk", "26 (Android 8.0)")
+            DiagLine("Left stick X", "%.2f".format(svc?.diagLeftX() ?: 0f))
+            DiagLine("Left stick Y", "%.2f".format(svc?.diagLeftY() ?: 0f))
+            DiagLine("Right stick X", "%.2f".format(svc?.diagRightX() ?: 0f))
+            DiagLine("Right stick Y", "%.2f".format(svc?.diagRightY() ?: 0f))
+            DiagLine("R2 Fire", if (svc?.diagFire() == true) "HELD" else "released")
+            DiagLine("L2 Aim", if (svc?.diagAim() == true) "HELD" else "released")
+            DiagLine("L3 Sprint", if (svc?.diagSprint() == true) "ACTIVE" else "off")
             DiagLine("Motion events", if (Build.VERSION.SDK_INT >= 34) "AVAILABLE" else "FALLBACK")
-            DiagLine("Shizuku", "Not integrated (pure Accessibility)")
         }
     }
-    Text("This build uses only the public AccessibilityService gesture API. Simultaneous move + look + fire is done by composing multiple strokes in one GestureDescription.",
+    Text("Live values only update while the Accessibility service is running and receiving controller events.",
         color = Muted, fontSize = 12.sp, lineHeight = 17.sp)
 }
 
 @Composable private fun DiagLine(label: String, value: String) {
     Row {
-        Text(label, color = Muted, fontSize = 12.sp, modifier = Modifier.width(110.dp))
+        Text(label, color = Muted, fontSize = 12.sp, modifier = Modifier.width(120.dp))
         Text(value, color = Color.White, fontSize = 12.sp)
     }
 }
