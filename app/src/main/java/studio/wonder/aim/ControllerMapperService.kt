@@ -24,8 +24,11 @@ import kotlin.math.abs
 
 /**
  * Wonder Aim – Free Fire (regular) DualShock 4 mapper.
- * Continuous contacts (move / look / R2 fire) are composed into one
- * GestureDescription with multiple strokes so they do not cancel each other.
+ *
+ * Continuous contacts (left stick, right stick, held R2) are composed into
+ * ONE GestureDescription with multiple strokes. This is the practical limit
+ * of the public AccessibilityService API. Cancelled strokes are restarted
+ * immediately. R2 vibration follows the hold state and is cancelled on release.
  */
 class ControllerMapperService : AccessibilityService() {
 
@@ -39,18 +42,47 @@ class ControllerMapperService : AccessibilityService() {
     private var lookPoint: PointF? = null
     private var firePoint: PointF? = null
 
-    private var leftX = 0f
-    private var leftY = 0f
-    private var rightX = 0f
-    private var rightY = 0f
-    private var fireKeyDown = false
-    private var fireAxisDown = false
+    @Volatile private var leftX = 0f
+    @Volatile private var leftY = 0f
+    @Volatile private var rightX = 0f
+    @Volatile private var rightY = 0f
+    @Volatile private var fireKeyDown = false
+    @Volatile private var fireAxisDown = false
     private var inFlight = false
     private var pending = false
     private val queuedTaps = ArrayDeque<String>()
     private var activeDeviceId = -1
     private var previousAxisDown = false
     private val legacyDpad = mutableSetOf<Int>()
+
+    // Continuous vibration while R2 held
+    private var vibeRunning = false
+    private val vibeRunnable = object : Runnable {
+        override fun run() {
+            if (!fireKeyDown && !fireAxisDown) {
+                vibeRunning = false
+                return
+            }
+            val device = InputDevice.getDevice(activeDeviceId) ?: return
+            val vibrator = device.vibrator
+            if (!vibrator.hasVibrator()) {
+                vibeRunning = false
+                return
+            }
+            try {
+                val intensity = getSharedPreferences(PREFS, MODE_PRIVATE)
+                    .getInt("vibe_intensity", 160).coerceIn(1, 255)
+                if (Build.VERSION.SDK_INT >= 26) {
+                    vibrator.vibrate(VibrationEffect.createOneShot(120L, intensity))
+                }
+            } catch (_: Exception) {}
+            if (fireKeyDown || fireAxisDown) {
+                handler.postDelayed(this, 140L)
+            } else {
+                vibeRunning = false
+            }
+        }
+    }
 
     private val inputListener = object : InputManager.InputDeviceListener {
         override fun onInputDeviceAdded(deviceId: Int) = Unit
@@ -71,6 +103,7 @@ class ControllerMapperService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        instance = this
         showHudMarkers()
         if (Build.VERSION.SDK_INT >= 34) {
             serviceInfo = serviceInfo.apply {
@@ -95,7 +128,7 @@ class ControllerMapperService : AccessibilityService() {
             }
             private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = AndroidColor.WHITE
-                textSize = 22f
+                textSize = 20f
                 typeface = Typeface.create("sans-serif-bold", Typeface.BOLD)
             }
             override fun onDraw(canvas: Canvas) {
@@ -103,31 +136,32 @@ class ControllerMapperService : AccessibilityService() {
                 val p = getSharedPreferences(PREFS, MODE_PRIVATE)
                 val w = width.toFloat()
                 val h = height.toFloat()
+                // Defaults tuned from the supplied Free Fire training HUD screenshot
                 val controls = listOf(
-                    Triple("JUMP", "jump", 96 to 87),
-                    Triple("CROUCH", "crouch", 96 to 84),
-                    Triple("RELOAD", "reload", 90 to 8),
-                    Triple("NEXT", "weapon", 84 to 18),
-                    Triple("PREV", "previous", 96 to 18),
-                    Triple("AIM", "aim", 95 to 56),
-                    Triple("FIRE", "fire", 84 to 72),
-                    Triple("MODE", "pickaxe", 75 to 18)
+                    Triple("JUMP", "jump", 92 to 88),
+                    Triple("CROUCH", "crouch", 92 to 78),
+                    Triple("RELOAD", "reload", 88 to 12),
+                    Triple("NEXT", "weapon", 82 to 22),
+                    Triple("PREV", "previous", 92 to 22),
+                    Triple("AIM", "aim", 90 to 55),
+                    Triple("FIRE", "fire", 86 to 75),
+                    Triple("MODE", "pickaxe", 72 to 22)
                 )
                 controls.forEach { (labelText, key, default) ->
                     val x = w * p.getInt("${key}_x", default.first).coerceIn(0, 100) / 100f
                     val y = h * p.getInt("${key}_y", default.second).coerceIn(0, 100) / 100f
-                    canvas.drawCircle(x, y, 26f, fill)
-                    canvas.drawCircle(x, y, 26f, ring)
-                    canvas.drawText(labelText, x + 30f, y + 6f, label)
+                    canvas.drawCircle(x, y, 24f, fill)
+                    canvas.drawCircle(x, y, 24f, ring)
+                    canvas.drawText(labelText, x + 28f, y + 6f, label)
                 }
-                val mx = w * p.getInt("move_x", 15).coerceIn(0, 100) / 100f
-                val my = h * p.getInt("move_y", 78).coerceIn(0, 100) / 100f
-                val rx = w * p.getInt("camera_x", 72).coerceIn(0, 100) / 100f
+                val mx = w * p.getInt("move_x", 14).coerceIn(0, 100) / 100f
+                val my = h * p.getInt("move_y", 80).coerceIn(0, 100) / 100f
+                val rx = w * p.getInt("camera_x", 70).coerceIn(0, 100) / 100f
                 val ry = h * p.getInt("camera_y", 48).coerceIn(0, 100) / 100f
-                canvas.drawCircle(mx, my, 40f, ring)
-                canvas.drawText("MOVE", mx + 42f, my, label)
-                canvas.drawCircle(rx, ry, 40f, ring)
-                canvas.drawText("LOOK", rx + 42f, ry, label)
+                canvas.drawCircle(mx, my, 38f, ring)
+                canvas.drawText("MOVE", mx + 40f, my, label)
+                canvas.drawCircle(rx, ry, 38f, ring)
+                canvas.drawText("LOOK", rx + 40f, ry, label)
             }
         }
         val params = WindowManager.LayoutParams(
@@ -163,6 +197,7 @@ class ControllerMapperService : AccessibilityService() {
         }
         overlay = null
         handler.removeCallbacksAndMessages(null)
+        instance = null
         super.onDestroy()
     }
 
@@ -188,9 +223,10 @@ class ControllerMapperService : AccessibilityService() {
             if (event.action == KeyEvent.ACTION_DOWN) {
                 fireKeyDown = true
                 startFrameLoop()
-                vibrateController(event.deviceId)
+                startContinuousVibe()
             } else if (event.action == KeyEvent.ACTION_UP) {
                 fireKeyDown = false
+                stopContinuousVibe()
                 dispatchFrame()
             }
             return true
@@ -236,7 +272,10 @@ class ControllerMapperService : AccessibilityService() {
             event.getAxisValue(MotionEvent.AXIS_RTRIGGER),
             event.getAxisValue(MotionEvent.AXIS_GAS)
         )
+        val wasFire = fireAxisDown
         fireAxisDown = trigger > TRIGGER_THRESHOLD
+        if (fireAxisDown && !wasFire) startContinuousVibe()
+        if (!fireAxisDown && wasFire) stopContinuousVibe()
 
         val previousTrigger = maxOf(
             event.getAxisValue(MotionEvent.AXIS_LTRIGGER),
@@ -277,8 +316,26 @@ class ControllerMapperService : AccessibilityService() {
         handler.post(frame)
     }
 
+    private fun startContinuousVibe() {
+        if (vibeRunning) return
+        vibeRunning = true
+        handler.post(vibeRunnable)
+    }
+
+    private fun stopContinuousVibe() {
+        vibeRunning = false
+        handler.removeCallbacks(vibeRunnable)
+        try {
+            val device = InputDevice.getDevice(activeDeviceId) ?: return
+            device.vibrator.cancel()
+        } catch (_: Exception) {}
+    }
+
     private fun dispatchFrame() {
-        if (inFlight) { pending = true; return }
+        if (inFlight) {
+            pending = true
+            return
+        }
 
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val metrics = resources.displayMetrics
@@ -300,7 +357,10 @@ class ControllerMapperService : AccessibilityService() {
             defaultX: Int, defaultY: Int, strengthKey: String, defaultStrength: Int,
             assign: (GestureDescription.StrokeDescription?, PointF?) -> Unit
         ) {
-            if (!active && current == null) { assign(null, null); return }
+            if (!active && current == null) {
+                assign(null, null)
+                return
+            }
             val cx = width * prefs.getInt("${key}_x", defaultX).coerceIn(0, 100) / 100f
             val cy = height * prefs.getInt("${key}_y", defaultY).coerceIn(0, 100) / 100f
             val strength = prefs.getInt(strengthKey, defaultStrength).coerceIn(2, 50) / 100f
@@ -325,16 +385,17 @@ class ControllerMapperService : AccessibilityService() {
             added = true
         }
 
+        // Movement first so it has priority in the gesture
         val moveActive = abs(leftX) > 0f || abs(leftY) > 0f
         val lookActive = abs(rightX) > 0f || abs(rightY) > 0f
 
-        addContinuous("move", moveActive, leftX, leftY, moveStroke, movePoint, 15, 78, "move_strength", 14) { s, p -> nextMove = s; nextMovePoint = p }
-        addContinuous("camera", lookActive, rightX, rightY, lookStroke, lookPoint, 72, 48, "camera_strength", 24) { s, p -> nextLook = s; nextLookPoint = p }
+        addContinuous("move", moveActive, leftX, leftY, moveStroke, movePoint, 14, 80, "move_strength", 14) { s, p -> nextMove = s; nextMovePoint = p }
+        addContinuous("camera", lookActive, rightX, rightY, lookStroke, lookPoint, 70, 48, "camera_strength", 24) { s, p -> nextLook = s; nextLookPoint = p }
 
         val fireActive = fireKeyDown || fireAxisDown
         if (fireActive || fireStroke != null) {
-            val cx = width * prefs.getInt("fire_x", 84).coerceIn(0, 100) / 100f
-            val cy = height * prefs.getInt("fire_y", 72).coerceIn(0, 100) / 100f
+            val cx = width * prefs.getInt("fire_x", 86).coerceIn(0, 100) / 100f
+            val cy = height * prefs.getInt("fire_y", 75).coerceIn(0, 100) / 100f
             val path = Path().apply {
                 val from = firePoint ?: PointF(cx, cy)
                 moveTo(from.x, from.y)
@@ -368,37 +429,53 @@ class ControllerMapperService : AccessibilityService() {
         inFlight = true
         val accepted = dispatchGesture(builder.build(), object : GestureResultCallback() {
             override fun onCompleted(gestureDescription: GestureDescription?) {
-                moveStroke = nextMove; lookStroke = nextLook; fireStroke = nextFire
-                movePoint = nextMovePoint; lookPoint = nextLookPoint; firePoint = nextFirePoint
+                moveStroke = nextMove
+                lookStroke = nextLook
+                fireStroke = nextFire
+                movePoint = nextMovePoint
+                lookPoint = nextLookPoint
+                firePoint = nextFirePoint
                 inFlight = false
                 if (pending || hasContinuousContact() || queuedTaps.isNotEmpty()) {
                     pending = false
                     dispatchFrame()
-                } else handler.removeCallbacks(frame)
+                } else {
+                    handler.removeCallbacks(frame)
+                }
             }
+
             override fun onCancelled(gestureDescription: GestureDescription?) {
-                moveStroke = null; lookStroke = null; fireStroke = null
-                movePoint = null; lookPoint = null; firePoint = null
+                // Hard reset then immediate restart so movement does not die
+                moveStroke = null
+                lookStroke = null
+                fireStroke = null
+                movePoint = null
+                lookPoint = null
+                firePoint = null
                 inFlight = false
                 if (hasContinuousContact() || queuedTaps.isNotEmpty()) {
-                    handler.postDelayed({ dispatchFrame() }, 16)
+                    handler.postDelayed({ dispatchFrame() }, 8)
                 }
             }
         }, null)
 
         if (!accepted) {
             inFlight = false
-            moveStroke = null; lookStroke = null; fireStroke = null
-            movePoint = null; lookPoint = null; firePoint = null
+            moveStroke = null
+            lookStroke = null
+            fireStroke = null
+            movePoint = null
+            lookPoint = null
+            firePoint = null
             if (hasContinuousContact()) handler.postDelayed(frame, FRAME_MS)
         }
     }
 
     private fun actionPoint(key: String, prefs: android.content.SharedPreferences): PointF? {
         val defaults = mapOf(
-            "jump" to (96 to 87), "crouch" to (96 to 84), "reload" to (90 to 8),
-            "weapon" to (84 to 18), "previous" to (96 to 18), "aim" to (95 to 56),
-            "pickaxe" to (75 to 18), "dpad_up" to (50 to 40), "dpad_down" to (50 to 60),
+            "jump" to (92 to 88), "crouch" to (92 to 78), "reload" to (88 to 12),
+            "weapon" to (82 to 22), "previous" to (92 to 22), "aim" to (90 to 55),
+            "pickaxe" to (72 to 22), "dpad_up" to (50 to 40), "dpad_down" to (50 to 60),
             "dpad_left" to (40 to 50), "dpad_right" to (60 to 50)
         )
         val pair = defaults[key] ?: return null
@@ -407,28 +484,18 @@ class ControllerMapperService : AccessibilityService() {
         return PointF(x, y)
     }
 
-    private fun vibrateController(deviceId: Int) {
-        val device = InputDevice.getDevice(deviceId) ?: return
-        val vibrator = device.vibrator
-        if (!vibrator.hasVibrator()) return
-        try {
-            val intensity = getSharedPreferences(PREFS, MODE_PRIVATE)
-                .getInt("vibe_intensity", 180).coerceIn(1, 255)
-            if (Build.VERSION.SDK_INT >= 26) {
-                vibrator.vibrate(VibrationEffect.createOneShot(1800L, intensity))
-            }
-        } catch (_: Exception) {}
-    }
-
     fun testVibration() {
         if (activeDeviceId >= 0) {
-            vibrateController(activeDeviceId)
+            startContinuousVibe()
+            handler.postDelayed({ stopContinuousVibe() }, 600L)
             return
         }
         InputDevice.getDeviceIds().forEach { id ->
             val d = InputDevice.getDevice(id) ?: return@forEach
             if (d.supportsSource(InputDevice.SOURCE_GAMEPAD) || d.supportsSource(InputDevice.SOURCE_JOYSTICK)) {
-                vibrateController(id)
+                activeDeviceId = id
+                startContinuousVibe()
+                handler.postDelayed({ stopContinuousVibe() }, 600L)
                 return
             }
         }
@@ -439,16 +506,25 @@ class ControllerMapperService : AccessibilityService() {
         fireAxisDown = false
         leftX = 0f; leftY = 0f; rightX = 0f; rightY = 0f
         legacyDpad.clear()
+        stopContinuousVibe()
         handler.removeCallbacks(frame)
         dispatchFrame()
     }
+
+    // Live diagnostics values
+    fun diagLeftX() = leftX
+    fun diagLeftY() = leftY
+    fun diagRightX() = rightX
+    fun diagRightY() = rightY
+    fun diagFire() = fireKeyDown || fireAxisDown
+    fun diagDeviceId() = activeDeviceId
 
     companion object {
         const val PREFS = "profile_free_fire"
         private const val DEAD_ZONE = 0.12f
         private const val TRIGGER_THRESHOLD = 0.32f
-        private const val FRAME_MS = 40L
-        private const val TAP_MS = 50L
+        private const val FRAME_MS = 36L
+        private const val TAP_MS = 48L
         private val LEGACY_DPAD_KEYS = setOf(
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT
@@ -456,15 +532,5 @@ class ControllerMapperService : AccessibilityService() {
 
         @Volatile
         var instance: ControllerMapperService? = null
-    }
-
-    override fun onCreate() {
-        super.onCreate()
-        instance = this
-    }
-
-    override fun onUnbind(intent: android.content.Intent?): Boolean {
-        instance = null
-        return super.onUnbind(intent)
     }
 }
