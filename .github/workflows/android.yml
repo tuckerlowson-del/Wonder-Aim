@@ -24,11 +24,18 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
       - name: Build debug APK
-        run: gradle :app:assembleDebug --stacktrace
+        run: |
+          gradle :app:assembleDebug --stacktrace --info 2>&1 | tee build.log
+          exit ${PIPESTATUS[0]}
       - name: Upload APK
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: wonder-aim-debug
           path: app/build/outputs/apk/debug/app-debug.apk
-
-# Rebuild trigger: verify the latest controller mapper and HUD overlay changes.
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
