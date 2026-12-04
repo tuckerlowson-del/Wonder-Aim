@@ -20,6 +20,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -49,13 +50,25 @@ private fun WonderAimApp(context: Context) {
     var tab by remember { mutableIntStateOf(0) }
     var refresh by remember { mutableIntStateOf(0) }
 
-    val controllers = remember(refresh) {
-        InputDevice.getDeviceIds().mapNotNull { id ->
-            val d = InputDevice.getDevice(id) ?: return@mapNotNull null
-            if (d.supportsSource(InputDevice.SOURCE_GAMEPAD) || d.supportsSource(InputDevice.SOURCE_JOYSTICK))
-                ControllerInfo(id, d.name, d.vendorId, d.productId, d.vibrator.hasVibrator())
-            else null
-        }.distinctBy { it.name }
+    val controllers: List<ControllerInfo> = remember(refresh) {
+        buildList {
+            for (id: Int in InputDevice.getDeviceIds()) {
+                val device: InputDevice = InputDevice.getDevice(id) ?: continue
+                val isController = device.supportsSource(InputDevice.SOURCE_GAMEPAD) ||
+                    device.supportsSource(InputDevice.SOURCE_JOYSTICK)
+                if (isController) {
+                    add(
+                        ControllerInfo(
+                            id = id,
+                            name = device.name,
+                            vendor = device.vendorId,
+                            product = device.productId,
+                            hasVibe = device.vibrator.hasVibrator()
+                        )
+                    )
+                }
+            }
+        }.distinctBy { controller -> controller.name }
     }
 
     val enabled = remember(refresh) {
