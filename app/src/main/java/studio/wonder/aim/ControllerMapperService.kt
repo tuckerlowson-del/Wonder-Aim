@@ -23,12 +23,19 @@ import android.view.accessibility.AccessibilityEvent
 import kotlin.math.abs
 
 /**
- * Wonder Aim – Free Fire (regular) DualShock 4 mapper.
+ * Wonder Aim 0.3.0 – Free Fire (regular) DualShock 4 mapper.
  *
- * Continuous contacts (left stick, right stick, held R2) are composed into
- * ONE GestureDescription with multiple strokes. This is the practical limit
- * of the public AccessibilityService API. Cancelled strokes are restarted
- * immediately. R2 vibration follows the hold state and is cancelled on release.
+ * Mapping (confirmed by user testing):
+ *   Left stick  = Move
+ *   L3          = Sprint
+ *   Right stick = Camera
+ *   L2          = Aim (held)
+ *   R2          = Fire (held) – MUST release cleanly
+ *   R1          = Next weapon
+ *   ✕           = Jump
+ *   ○           = Crouch
+ *   □           = Reload
+ *   △           = Mode
  */
 class ControllerMapperService : AccessibilityService() {
 
@@ -38,9 +45,11 @@ class ControllerMapperService : AccessibilityService() {
     private var moveStroke: GestureDescription.StrokeDescription? = null
     private var lookStroke: GestureDescription.StrokeDescription? = null
     private var fireStroke: GestureDescription.StrokeDescription? = null
+    private var aimStroke: GestureDescription.StrokeDescription? = null
     private var movePoint: PointF? = null
     private var lookPoint: PointF? = null
     private var firePoint: PointF? = null
+    private var aimPoint: PointF? = null
 
     @Volatile private var leftX = 0f
     @Volatile private var leftY = 0f
@@ -48,14 +57,36 @@ class ControllerMapperService : AccessibilityService() {
     @Volatile private var rightY = 0f
     @Volatile private var fireKeyDown = false
     @Volatile private var fireAxisDown = false
+    @Volatile private var aimKeyDown = false
+    @Volatile private var aimAxisDown = false
+    @Volatile private var sprintDown = false
+    @Volatile private var mapperEnabled = true
+
     private var inFlight = false
     private var pending = false
     private val queuedTaps = ArrayDeque<String>()
     private var activeDeviceId = -1
-    private var previousAxisDown = false
     private val legacyDpad = mutableSetOf<Int>()
 
-    // Continuous vibration while R2 held
+    // Safety watchdog – forces release of stuck fire/aim if state says released
+    private val watchdog = object : Runnable {
+        override fun run() {
+            if (!mapperEnabled) return
+            // If R2 is not held but we still have a fire stroke → force release
+            if (!fireKeyDown && !fireAxisDown && fireStroke != null) {
+                fireStroke = null
+                firePoint = null
+                dispatchFrame()
+            }
+            if (!aimKeyDown && !aimAxisDown && aimStroke != null) {
+                aimStroke = null
+                aimPoint = null
+                dispatchFrame()
+            }
+            handler.postDelayed(this, 180L)
+        }
+    }
+
     private var vibeRunning = false
     private val vibeRunnable = object : Runnable {
         override fun run() {
@@ -73,14 +104,11 @@ class ControllerMapperService : AccessibilityService() {
                 val intensity = getSharedPreferences(PREFS, MODE_PRIVATE)
                     .getInt("vibe_intensity", 160).coerceIn(1, 255)
                 if (Build.VERSION.SDK_INT >= 26) {
-                    vibrator.vibrate(VibrationEffect.createOneShot(120L, intensity))
+                    vibrator.vibrate(VibrationEffect.createOneShot(110L, intensity))
                 }
             } catch (_: Exception) {}
-            if (fireKeyDown || fireAxisDown) {
-                handler.postDelayed(this, 140L)
-            } else {
-                vibeRunning = false
-            }
+            if (fireKeyDown || fireAxisDown) handler.postDelayed(this, 130L)
+            else vibeRunning = false
         }
     }
 
@@ -94,7 +122,7 @@ class ControllerMapperService : AccessibilityService() {
 
     private val frame = object : Runnable {
         override fun run() {
-            if (hasContinuousContact()) {
+            if (mapperEnabled && hasContinuousContact()) {
                 dispatchFrame()
                 handler.postDelayed(this, FRAME_MS)
             }
@@ -104,6 +132,7 @@ class ControllerMapperService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        mapperEnabled = true
         showHudMarkers()
         if (Build.VERSION.SDK_INT >= 34) {
             serviceInfo = serviceInfo.apply {
@@ -112,6 +141,7 @@ class ControllerMapperService : AccessibilityService() {
         }
         (getSystemService(INPUT_SERVICE) as? InputManager)
             ?.registerInputDeviceListener(inputListener, handler)
+        handler.post(watchdog)
     }
 
     private fun showHudMarkers() {
@@ -128,7 +158,7 @@ class ControllerMapperService : AccessibilityService() {
             }
             private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = AndroidColor.WHITE
-                textSize = 20f
+                textSize = 18f
                 typeface = Typeface.create("sans-serif-bold", Typeface.BOLD)
             }
             override fun onDraw(canvas: Canvas) {
@@ -136,32 +166,31 @@ class ControllerMapperService : AccessibilityService() {
                 val p = getSharedPreferences(PREFS, MODE_PRIVATE)
                 val w = width.toFloat()
                 val h = height.toFloat()
-                // Defaults tuned from the supplied Free Fire training HUD screenshot
                 val controls = listOf(
                     Triple("JUMP", "jump", 92 to 88),
                     Triple("CROUCH", "crouch", 92 to 78),
                     Triple("RELOAD", "reload", 88 to 12),
                     Triple("NEXT", "weapon", 82 to 22),
-                    Triple("PREV", "previous", 92 to 22),
                     Triple("AIM", "aim", 90 to 55),
                     Triple("FIRE", "fire", 86 to 75),
-                    Triple("MODE", "pickaxe", 72 to 22)
+                    Triple("MODE", "pickaxe", 72 to 22),
+                    Triple("SPRINT", "sprint", 14 to 68)
                 )
                 controls.forEach { (labelText, key, default) ->
                     val x = w * p.getInt("${key}_x", default.first).coerceIn(0, 100) / 100f
                     val y = h * p.getInt("${key}_y", default.second).coerceIn(0, 100) / 100f
-                    canvas.drawCircle(x, y, 24f, fill)
-                    canvas.drawCircle(x, y, 24f, ring)
-                    canvas.drawText(labelText, x + 28f, y + 6f, label)
+                    canvas.drawCircle(x, y, 22f, fill)
+                    canvas.drawCircle(x, y, 22f, ring)
+                    canvas.drawText(labelText, x + 26f, y + 5f, label)
                 }
                 val mx = w * p.getInt("move_x", 14).coerceIn(0, 100) / 100f
                 val my = h * p.getInt("move_y", 80).coerceIn(0, 100) / 100f
                 val rx = w * p.getInt("camera_x", 70).coerceIn(0, 100) / 100f
                 val ry = h * p.getInt("camera_y", 48).coerceIn(0, 100) / 100f
-                canvas.drawCircle(mx, my, 38f, ring)
-                canvas.drawText("MOVE", mx + 40f, my, label)
-                canvas.drawCircle(rx, ry, 38f, ring)
-                canvas.drawText("LOOK", rx + 40f, ry, label)
+                canvas.drawCircle(mx, my, 36f, ring)
+                canvas.drawText("MOVE", mx + 38f, my, label)
+                canvas.drawCircle(rx, ry, 36f, ring)
+                canvas.drawText("LOOK", rx + 38f, ry, label)
             }
         }
         val params = WindowManager.LayoutParams(
@@ -180,7 +209,7 @@ class ControllerMapperService : AccessibilityService() {
                 override fun run() {
                     if (overlay !== marker) return
                     marker.invalidate()
-                    handler.postDelayed(this, 400L)
+                    handler.postDelayed(this, 450L)
                 }
             })
         } catch (_: Exception) {
@@ -189,7 +218,7 @@ class ControllerMapperService : AccessibilityService() {
     }
 
     override fun onDestroy() {
-        releaseAllContacts()
+        stopMapperInternal()
         (getSystemService(INPUT_SERVICE) as? InputManager)
             ?.unregisterInputDeviceListener(inputListener)
         overlay?.let {
@@ -204,7 +233,62 @@ class ControllerMapperService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
     override fun onInterrupt() { releaseAllContacts() }
 
+    // ── STOP / RESTART ──────────────────────────────────────────────
+
+    fun stopMapper() {
+        mapperEnabled = false
+        releaseAllContacts()
+        stopContinuousVibe()
+        handler.removeCallbacks(frame)
+        handler.removeCallbacks(watchdog)
+        handler.removeCallbacks(vibeRunnable)
+        // Force clear every stroke so nothing stays pressed
+        moveStroke = null; lookStroke = null; fireStroke = null; aimStroke = null
+        movePoint = null; lookPoint = null; firePoint = null; aimPoint = null
+        queuedTaps.clear()
+        inFlight = false
+        pending = false
+    }
+
+    fun restartMapper() {
+        stopMapper()
+        // Brief pause then re-enable
+        handler.postDelayed({
+            mapperEnabled = true
+            fireKeyDown = false; fireAxisDown = false
+            aimKeyDown = false; aimAxisDown = false
+            sprintDown = false
+            leftX = 0f; leftY = 0f; rightX = 0f; rightY = 0f
+            handler.post(watchdog)
+        }, 120L)
+    }
+
+    private fun stopMapperInternal() {
+        mapperEnabled = false
+        releaseAllContacts()
+        stopContinuousVibe()
+    }
+
+    // ── KEY EVENTS ──────────────────────────────────────────────────
+
     override fun onKeyEvent(event: KeyEvent): Boolean {
+        if (!mapperEnabled) return false
+
+        // L3 = left stick press = Sprint
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_THUMBL) {
+            activeDeviceId = event.deviceId
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                sprintDown = true
+                queuedTaps.addLast("sprint")
+                dispatchFrame()
+            } else if (event.action == KeyEvent.ACTION_UP) {
+                sprintDown = false
+                // release is handled by not keeping a continuous stroke for sprint
+            }
+            return true
+        }
+
+        // Legacy D-pad movement fallback (pre-API 34)
         if (Build.VERSION.SDK_INT < 34 && event.keyCode in LEGACY_DPAD_KEYS) {
             activeDeviceId = event.deviceId
             if (event.action == KeyEvent.ACTION_DOWN) legacyDpad.add(event.keyCode)
@@ -218,6 +302,7 @@ class ControllerMapperService : AccessibilityService() {
             return true
         }
 
+        // R2 = Fire (held)
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_R2) {
             activeDeviceId = event.deviceId
             if (event.action == KeyEvent.ACTION_DOWN) {
@@ -227,6 +312,20 @@ class ControllerMapperService : AccessibilityService() {
             } else if (event.action == KeyEvent.ACTION_UP) {
                 fireKeyDown = false
                 stopContinuousVibe()
+                // Force an immediate release frame so the fire stroke ends
+                dispatchFrame()
+            }
+            return true
+        }
+
+        // L2 = Aim (held)  – corrected mapping
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_L2) {
+            activeDeviceId = event.deviceId
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                aimKeyDown = true
+                startFrameLoop()
+            } else if (event.action == KeyEvent.ACTION_UP) {
+                aimKeyDown = false
                 dispatchFrame()
             }
             return true
@@ -241,9 +340,8 @@ class ControllerMapperService : AccessibilityService() {
             KeyEvent.KEYCODE_BUTTON_B -> "crouch"
             KeyEvent.KEYCODE_BUTTON_X -> "reload"
             KeyEvent.KEYCODE_BUTTON_Y -> "pickaxe"
-            KeyEvent.KEYCODE_BUTTON_L1 -> "aim"
-            KeyEvent.KEYCODE_BUTTON_R1 -> "weapon"
-            KeyEvent.KEYCODE_BUTTON_L2 -> "previous"
+            KeyEvent.KEYCODE_BUTTON_R1 -> "weapon"          // Next weapon
+            // L1 is intentionally unused for the main mapping
             KeyEvent.KEYCODE_DPAD_UP -> "dpad_up"
             KeyEvent.KEYCODE_DPAD_DOWN -> "dpad_down"
             KeyEvent.KEYCODE_DPAD_LEFT -> "dpad_left"
@@ -255,7 +353,10 @@ class ControllerMapperService : AccessibilityService() {
         return true
     }
 
+    // ── MOTION EVENTS (analogue sticks + triggers) ──────────────────
+
     override fun onMotionEvent(event: MotionEvent) {
+        if (!mapperEnabled) return
         if (Build.VERSION.SDK_INT < 34) return
         val device = InputDevice.getDevice(event.deviceId) ?: return
         if (!device.supportsSource(InputDevice.SOURCE_JOYSTICK) &&
@@ -268,25 +369,27 @@ class ControllerMapperService : AccessibilityService() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val dead = prefs.getFloat("deadzone", DEAD_ZONE)
 
-        val trigger = maxOf(
+        // R2 axis
+        val rTrigger = maxOf(
             event.getAxisValue(MotionEvent.AXIS_RTRIGGER),
             event.getAxisValue(MotionEvent.AXIS_GAS)
         )
         val wasFire = fireAxisDown
-        fireAxisDown = trigger > TRIGGER_THRESHOLD
+        fireAxisDown = rTrigger > TRIGGER_THRESHOLD
         if (fireAxisDown && !wasFire) startContinuousVibe()
-        if (!fireAxisDown && wasFire) stopContinuousVibe()
+        if (!fireAxisDown && wasFire) {
+            stopContinuousVibe()
+            dispatchFrame() // force release
+        }
 
-        val previousTrigger = maxOf(
+        // L2 axis = Aim
+        val lTrigger = maxOf(
             event.getAxisValue(MotionEvent.AXIS_LTRIGGER),
             event.getAxisValue(MotionEvent.AXIS_BRAKE)
         )
-        val previousNow = previousTrigger > TRIGGER_THRESHOLD
-        if (previousNow && !previousAxisDown) {
-            queuedTaps.addLast("previous")
-            dispatchFrame()
-        }
-        previousAxisDown = previousNow
+        val wasAim = aimAxisDown
+        aimAxisDown = lTrigger > TRIGGER_THRESHOLD
+        if (!aimAxisDown && wasAim) dispatchFrame() // force release
 
         leftX = normalized(event.getAxisValue(MotionEvent.AXIS_X), dead)
         leftY = normalized(event.getAxisValue(MotionEvent.AXIS_Y), dead)
@@ -309,7 +412,8 @@ class ControllerMapperService : AccessibilityService() {
     }
 
     private fun hasContinuousContact(): Boolean =
-        fireKeyDown || fireAxisDown || leftX != 0f || leftY != 0f || rightX != 0f || rightY != 0f
+        fireKeyDown || fireAxisDown || aimKeyDown || aimAxisDown ||
+        leftX != 0f || leftY != 0f || rightX != 0f || rightY != 0f
 
     private fun startFrameLoop() {
         handler.removeCallbacks(frame)
@@ -331,7 +435,10 @@ class ControllerMapperService : AccessibilityService() {
         } catch (_: Exception) {}
     }
 
+    // ── GESTURE COMPOSITION ─────────────────────────────────────────
+
     private fun dispatchFrame() {
+        if (!mapperEnabled) return
         if (inFlight) {
             pending = true
             return
@@ -346,9 +453,11 @@ class ControllerMapperService : AccessibilityService() {
         var nextMove: GestureDescription.StrokeDescription? = moveStroke
         var nextLook: GestureDescription.StrokeDescription? = lookStroke
         var nextFire: GestureDescription.StrokeDescription? = fireStroke
+        var nextAim: GestureDescription.StrokeDescription? = aimStroke
         var nextMovePoint = movePoint
         var nextLookPoint = lookPoint
         var nextFirePoint = firePoint
+        var nextAimPoint = aimPoint
         var added = false
 
         fun addContinuous(
@@ -385,13 +494,14 @@ class ControllerMapperService : AccessibilityService() {
             added = true
         }
 
-        // Movement first so it has priority in the gesture
+        // Order: move first, then look, then held buttons
         val moveActive = abs(leftX) > 0f || abs(leftY) > 0f
         val lookActive = abs(rightX) > 0f || abs(rightY) > 0f
 
-        addContinuous("move", moveActive, leftX, leftY, moveStroke, movePoint, 14, 80, "move_strength", 14) { s, p -> nextMove = s; nextMovePoint = p }
-        addContinuous("camera", lookActive, rightX, rightY, lookStroke, lookPoint, 70, 48, "camera_strength", 24) { s, p -> nextLook = s; nextLookPoint = p }
+        addContinuous("move", moveActive, leftX, leftY, moveStroke, movePoint, 14, 80, "move_strength", 16) { s, p -> nextMove = s; nextMovePoint = p }
+        addContinuous("camera", lookActive, rightX, rightY, lookStroke, lookPoint, 70, 48, "camera_strength", 26) { s, p -> nextLook = s; nextLookPoint = p }
 
+        // Fire (R2) – held contact, must end cleanly
         val fireActive = fireKeyDown || fireAxisDown
         if (fireActive || fireStroke != null) {
             val cx = width * prefs.getInt("fire_x", 86).coerceIn(0, 100) / 100f
@@ -412,6 +522,28 @@ class ControllerMapperService : AccessibilityService() {
             added = true
         }
 
+        // Aim (L2) – held contact
+        val aimActive = aimKeyDown || aimAxisDown
+        if (aimActive || aimStroke != null) {
+            val cx = width * prefs.getInt("aim_x", 90).coerceIn(0, 100) / 100f
+            val cy = height * prefs.getInt("aim_y", 55).coerceIn(0, 100) / 100f
+            val path = Path().apply {
+                val from = aimPoint ?: PointF(cx, cy)
+                moveTo(from.x, from.y)
+                lineTo(cx, cy)
+            }
+            val stroke = if (aimStroke == null) {
+                GestureDescription.StrokeDescription(path, 0, FRAME_MS, aimActive)
+            } else {
+                aimStroke!!.continueStroke(path, 0, FRAME_MS, aimActive)
+            }
+            builder.addStroke(stroke)
+            nextAim = if (aimActive) stroke else null
+            nextAimPoint = if (aimActive) PointF(cx, cy) else null
+            added = true
+        }
+
+        // Discrete taps (Jump, Crouch, Reload, Next, Sprint, etc.)
         val tapNames = mutableListOf<String>()
         while (queuedTaps.isNotEmpty()) tapNames.add(queuedTaps.removeFirst())
         tapNames.forEach { key ->
@@ -432,9 +564,11 @@ class ControllerMapperService : AccessibilityService() {
                 moveStroke = nextMove
                 lookStroke = nextLook
                 fireStroke = nextFire
+                aimStroke = nextAim
                 movePoint = nextMovePoint
                 lookPoint = nextLookPoint
                 firePoint = nextFirePoint
+                aimPoint = nextAimPoint
                 inFlight = false
                 if (pending || hasContinuousContact() || queuedTaps.isNotEmpty()) {
                     pending = false
@@ -445,37 +579,29 @@ class ControllerMapperService : AccessibilityService() {
             }
 
             override fun onCancelled(gestureDescription: GestureDescription?) {
-                // Hard reset then immediate restart so movement does not die
-                moveStroke = null
-                lookStroke = null
-                fireStroke = null
-                movePoint = null
-                lookPoint = null
-                firePoint = null
+                moveStroke = null; lookStroke = null; fireStroke = null; aimStroke = null
+                movePoint = null; lookPoint = null; firePoint = null; aimPoint = null
                 inFlight = false
-                if (hasContinuousContact() || queuedTaps.isNotEmpty()) {
-                    handler.postDelayed({ dispatchFrame() }, 8)
+                if (mapperEnabled && (hasContinuousContact() || queuedTaps.isNotEmpty())) {
+                    handler.postDelayed({ dispatchFrame() }, 6)
                 }
             }
         }, null)
 
         if (!accepted) {
             inFlight = false
-            moveStroke = null
-            lookStroke = null
-            fireStroke = null
-            movePoint = null
-            lookPoint = null
-            firePoint = null
-            if (hasContinuousContact()) handler.postDelayed(frame, FRAME_MS)
+            moveStroke = null; lookStroke = null; fireStroke = null; aimStroke = null
+            movePoint = null; lookPoint = null; firePoint = null; aimPoint = null
+            if (mapperEnabled && hasContinuousContact()) handler.postDelayed(frame, FRAME_MS)
         }
     }
 
     private fun actionPoint(key: String, prefs: android.content.SharedPreferences): PointF? {
         val defaults = mapOf(
             "jump" to (92 to 88), "crouch" to (92 to 78), "reload" to (88 to 12),
-            "weapon" to (82 to 22), "previous" to (92 to 22), "aim" to (90 to 55),
-            "pickaxe" to (72 to 22), "dpad_up" to (50 to 40), "dpad_down" to (50 to 60),
+            "weapon" to (82 to 22), "aim" to (90 to 55), "pickaxe" to (72 to 22),
+            "sprint" to (14 to 68),
+            "dpad_up" to (50 to 40), "dpad_down" to (50 to 60),
             "dpad_left" to (40 to 50), "dpad_right" to (60 to 50)
         )
         val pair = defaults[key] ?: return null
@@ -487,7 +613,7 @@ class ControllerMapperService : AccessibilityService() {
     fun testVibration() {
         if (activeDeviceId >= 0) {
             startContinuousVibe()
-            handler.postDelayed({ stopContinuousVibe() }, 600L)
+            handler.postDelayed({ stopContinuousVibe() }, 500L)
             return
         }
         InputDevice.getDeviceIds().forEach { id ->
@@ -495,7 +621,7 @@ class ControllerMapperService : AccessibilityService() {
             if (d.supportsSource(InputDevice.SOURCE_GAMEPAD) || d.supportsSource(InputDevice.SOURCE_JOYSTICK)) {
                 activeDeviceId = id
                 startContinuousVibe()
-                handler.postDelayed({ stopContinuousVibe() }, 600L)
+                handler.postDelayed({ stopContinuousVibe() }, 500L)
                 return
             }
         }
@@ -504,27 +630,34 @@ class ControllerMapperService : AccessibilityService() {
     private fun releaseAllContacts() {
         fireKeyDown = false
         fireAxisDown = false
+        aimKeyDown = false
+        aimAxisDown = false
+        sprintDown = false
         leftX = 0f; leftY = 0f; rightX = 0f; rightY = 0f
         legacyDpad.clear()
         stopContinuousVibe()
         handler.removeCallbacks(frame)
+        // Force one last frame that ends every continuous stroke
         dispatchFrame()
     }
 
-    // Live diagnostics values
+    // Diagnostics
     fun diagLeftX() = leftX
     fun diagLeftY() = leftY
     fun diagRightX() = rightX
     fun diagRightY() = rightY
     fun diagFire() = fireKeyDown || fireAxisDown
+    fun diagAim() = aimKeyDown || aimAxisDown
+    fun diagSprint() = sprintDown
+    fun diagEnabled() = mapperEnabled
     fun diagDeviceId() = activeDeviceId
 
     companion object {
         const val PREFS = "profile_free_fire"
         private const val DEAD_ZONE = 0.12f
-        private const val TRIGGER_THRESHOLD = 0.32f
-        private const val FRAME_MS = 36L
-        private const val TAP_MS = 48L
+        private const val TRIGGER_THRESHOLD = 0.28f
+        private const val FRAME_MS = 34L
+        private const val TAP_MS = 45L
         private val LEGACY_DPAD_KEYS = setOf(
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT
