@@ -1,4 +1,4 @@
-name: Android debug build
+name: Android APK release
 
 on:
   push:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -27,15 +27,12 @@ jobs:
         run: |
           gradle :app:assembleDebug --stacktrace --info 2>&1 | tee build.log
           exit ${PIPESTATUS[0]}
-      - name: Upload APK
-        if: success()
-        uses: actions/upload-artifact@v4
+      - name: Publish APK to GitHub Releases
+        if: success() && github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
         with:
-          name: wonder-aim-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
-      - name: Upload build log on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-log
-          path: build.log
+          tag_name: build-${{ github.run_id }}
+          name: Wonder Aim build #${{ github.run_number }}
+          prerelease: true
+          generate_release_notes: false
+          files: app/build/outputs/apk/debug/app-debug.apk
