@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+<title id="title">Wonder Aim app icon</title>
+<desc id="desc">A silver W and game controller inside a neon blue rounded square.</desc>
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#07152f"/><stop offset="1" stop-color="#020711"/></linearGradient>
+  <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#63e7ff"/><stop offset=".5" stop-color="#168cff"/><stop offset="1" stop-color="#1744ff"/></linearGradient>
+  <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#9fb6d5"/></linearGradient>
+  <filter id="glow"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<rect x="18" y="18" width="476" height="476" rx="104" fill="url(#bg)" stroke="url(#blue)" stroke-width="13" filter="url(#glow)"/>
+<path d="M256 62l22 31 37-2-19 32 12 35-52-17-52 17 12-35-19-32 37 2z" fill="url(#blue)"/>
+<path d="M95 176l72 198 89-139 89 139 72-198h-66l-27 93-68-105-68 105-27-93z" fill="url(#silver)" stroke="#d8f4ff" stroke-width="4" stroke-linejoin="round"/>
+<path d="M170 390q-25-2-32 20t18 33h188q25-11 18-33t-32-20l-36 12-24-15h-40l-24 15z" fill="url(#blue)" stroke="#b8f3ff" stroke-width="6"/>
+<path d="M190 411v28m-14-14h28" stroke="#06142b" stroke-width="10" stroke-linecap="round"/>
+<circle cx="324" cy="411" r="8" fill="#06142b"/><circle cx="349" cy="429" r="8" fill="#06142b"/>
+<text x="256" y="474" text-anchor="middle" font-family="Arial,sans-serif" font-size="28" font-weight="800" letter-spacing="5" fill="#dff8ff">WONDER AIM</text>
+</svg>
