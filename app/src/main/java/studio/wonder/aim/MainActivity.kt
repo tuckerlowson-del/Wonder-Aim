@@ -119,8 +119,8 @@ private data class ControllerInfo(val id: Int, val name: String, val vendor: Int
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("WONDER STUDIOS", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-            Text("Wonder Aim 0.3.0", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
-            Text("PS4 DualShock 4 · Free Fire (regular)", color = Muted, fontSize = 13.sp)
+            Text("Wonder Aim 0.4.0", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+            Text("PS4 DualShock 4 · Free Fire · Android 14", color = Muted, fontSize = 13.sp)
         }
         Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFF172B3A)) {
             Icon(Icons.Rounded.SportsEsports, null, tint = Accent, modifier = Modifier.padding(14.dp).size(28.dp))
@@ -135,7 +135,7 @@ private data class ControllerInfo(val id: Int, val name: String, val vendor: Int
             Text("Free Fire · Regular", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Text("R2 = Fire · L2 = Aim · L3 = Sprint · Sticks = Move / Look", color = Muted, fontSize = 13.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("NO ROOT"); Chip("NO PAYMENT"); Chip("ACCESSIBILITY")
+                Chip("NO ROOT"); Chip("NO PAYMENT"); Chip("ANDROID 14")
             }
         }
     }
@@ -257,18 +257,18 @@ private data class Mapping(val title: String, val key: String, val button: Strin
 @Composable private fun ProfileEditor(context: Context) {
     val prefs = remember { context.getSharedPreferences(ControllerMapperService.PREFS, Context.MODE_PRIVATE) }
     val mappings = listOf(
-        Mapping("Jump", "jump", "Cross (✕)", 92, 88),
-        Mapping("Crouch", "crouch", "Circle (○)", 92, 78),
-        Mapping("Reload", "reload", "Square (□)", 88, 12),
-        Mapping("Next weapon", "weapon", "R1", 82, 22),
-        Mapping("Aim", "aim", "L2", 90, 55),
-        Mapping("Fire · hold", "fire", "R2", 86, 75),
-        Mapping("Mode", "pickaxe", "Triangle (△)", 72, 22),
-        Mapping("Sprint", "sprint", "L3", 14, 68)
+        Mapping("Jump", "jump", "Cross (✕)", 94, 88),
+        Mapping("Crouch", "crouch", "Circle (○)", 94, 78),
+        Mapping("Reload", "reload", "Square (□)", 92, 12),
+        Mapping("Next weapon", "weapon", "R1", 86, 18),
+        Mapping("Aim", "aim", "L2", 93, 55),
+        Mapping("Fire · hold", "fire", "R2", 88, 72),
+        Mapping("Mode", "pickaxe", "Triangle (△)", 78, 18),
+        Mapping("Sprint", "sprint", "L3", 14, 62)
     )
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Heading("FREE FIRE · DUALSHOCK 4")
-        Text("Drag markers or use sliders. Positions are % of screen. Defaults taken from your HUD screenshot.", color = Muted, fontSize = 12.sp)
+        Text("Drag markers or use sliders. Positions are % of screen. Defaults from your Free Fire HUD screenshot.", color = Muted, fontSize = 12.sp)
         HudLayoutEditor(prefs, mappings)
         mappings.forEach { m ->
             var x by remember { mutableFloatStateOf(prefs.getInt("${m.key}_x", m.x0).toFloat()) }
@@ -300,8 +300,8 @@ private data class Mapping(val title: String, val key: String, val button: Strin
     val positions = remember {
         mutableStateMapOf<String, Offset>().apply {
             mappings.forEach { put(it.key, Offset(prefs.getInt("${it.key}_x", it.x0).toFloat(), prefs.getInt("${it.key}_y", it.y0).toFloat())) }
-            put("move", Offset(prefs.getInt("move_x", 14).toFloat(), prefs.getInt("move_y", 80).toFloat()))
-            put("camera", Offset(prefs.getInt("camera_x", 70).toFloat(), prefs.getInt("camera_y", 48).toFloat()))
+            put("move", Offset(prefs.getInt("move_x", 14).toFloat(), prefs.getInt("move_y", 78).toFloat()))
+            put("camera", Offset(prefs.getInt("camera_x", 72).toFloat(), prefs.getInt("camera_y", 48).toFloat()))
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -313,7 +313,7 @@ private data class Mapping(val title: String, val key: String, val button: Strin
             Box(Modifier.fillMaxWidth().align(Alignment.Center).height(1.dp).background(Color(0x334DD8F0)))
             Box(Modifier.fillMaxHeight().align(Alignment.Center).width(1.dp).background(Color(0x334DD8F0)))
             val entries = mappings.map { Triple(it.key, it.title.uppercase().take(6), Offset(it.x0.toFloat(), it.y0.toFloat())) } +
-                listOf(Triple("move", "MOVE", Offset(14f, 80f)), Triple("camera", "LOOK", Offset(70f, 48f)))
+                listOf(Triple("move", "MOVE", Offset(14f, 78f)), Triple("camera", "LOOK", Offset(72f, 48f)))
             entries.forEach { (key, label, fallback) ->
                 val pos = positions[key] ?: fallback
                 Box(
@@ -339,82 +339,82 @@ private data class Mapping(val title: String, val key: String, val button: Strin
 
 @Composable private fun AnalogEditor(prefs: android.content.SharedPreferences) {
     Heading("ANALOG STICKS")
-    Text("Left = movement, Right = camera. Both can be active with Aim/Fire.", color = Muted, fontSize = 12.sp)
-    listOf(Triple("Left stick · movement", "move", 14), Triple("Right stick · camera", "camera", 70)).forEach { (label, key, defaultX) ->
+    Text("Left = movement, Right = camera. Both can be active with Aim/Fire. Android 14 delivers stick axes to the service.", color = Muted, fontSize = 12.sp)
+    listOf(Triple("Left stick · movement", "move", 14), Triple("Right stick · camera", "camera", 72)).forEach { (label, key, defaultX) ->
         var x by remember { mutableFloatStateOf(prefs.getInt("${key}_x", defaultX).toFloat()) }
-        var y by remember { mutableFloatStateOf(prefs.getInt("${key}_y", if (key == "move") 80 else 48).toFloat()) }
+        var y by remember { mutableFloatStateOf(prefs.getInt("${key}_y", if (key == "move") 78 else 48).toFloat()) }
         var strength by remember { mutableFloatStateOf(prefs.getInt("${key}_strength", if (key == "move") 16 else 26).toFloat()) }
         Surface(color = Panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(label, color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("Start X ${x.toInt()}%  Y ${y.toInt()}%", color = Muted, fontSize = 11.sp)
-                Slider(value = x, onValueChange = { x = it }, valueRange = 0f..100f, onValueChangeFinished = { prefs.edit().putInt("${key}_x", x.toInt()).apply() })
-                Slider(value = y, onValueChange = { y = it }, valueRange = 0f..100f, onValueChangeFinished = { prefs.edit().putInt("${key}_y", y.toInt()).apply() })
-                Text("Sensitivity ${strength.toInt()}", color = Muted, fontSize = 11.sp)
-                Slider(value = strength, onValueChange = { strength = it }, valueRange = 3f..40f, onValueChangeFinished = { prefs.edit().putInt("${key}_strength", strength.toInt()).apply() })
+                Text("X ${x.toInt()}%", color = Muted, fontSize = 11.sp)
+                Slider(value = x, onValueChange = { x = it }, valueRange = 0f..100f,
+                    onValueChangeFinished = { prefs.edit().putInt("${key}_x", x.toInt()).apply() })
+                Text("Y ${y.toInt()}%", color = Muted, fontSize = 11.sp)
+                Slider(value = y, onValueChange = { y = it }, valueRange = 0f..100f,
+                    onValueChangeFinished = { prefs.edit().putInt("${key}_y", y.toInt()).apply() })
+                Text("Strength ${strength.toInt()}%", color = Muted, fontSize = 11.sp)
+                Slider(value = strength, onValueChange = { strength = it }, valueRange = 2f..50f,
+                    onValueChangeFinished = { prefs.edit().putInt("${key}_strength", strength.toInt()).apply() })
             }
-        }
-    }
-    var dead by remember { mutableFloatStateOf(prefs.getFloat("deadzone", 0.12f)) }
-    Surface(color = Panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Global dead zone", color = Color.White, fontWeight = FontWeight.SemiBold)
-            Text("${(dead * 100).toInt()}%", color = Muted, fontSize = 11.sp)
-            Slider(value = dead, onValueChange = { dead = it }, valueRange = 0.05f..0.35f, onValueChangeFinished = { prefs.edit().putFloat("deadzone", dead).apply() })
         }
     }
 }
 
 @Composable private fun SettingsScreen(context: Context) {
     val prefs = remember { context.getSharedPreferences(ControllerMapperService.PREFS, Context.MODE_PRIVATE) }
-    var vibe by remember { mutableIntStateOf(prefs.getInt("vibe_intensity", 160)) }
+    var dead by remember { mutableFloatStateOf(prefs.getFloat("deadzone", 0.12f)) }
+    var vibe by remember { mutableFloatStateOf(prefs.getInt("vibe_intensity", 160).toFloat()) }
     Heading("SETTINGS")
-    Surface(color = Panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Vibration intensity", color = Color.White, fontWeight = FontWeight.SemiBold)
-            Text("$vibe / 255", color = Muted, fontSize = 11.sp)
-            Slider(value = vibe.toFloat(), onValueChange = { vibe = it.toInt() }, valueRange = 1f..255f,
-                onValueChangeFinished = { prefs.edit().putInt("vibe_intensity", vibe).apply() })
+    Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Stick deadzone ${String.format("%.2f", dead)}", color = Muted, fontSize = 12.sp)
+            Slider(value = dead, onValueChange = { dead = it }, valueRange = 0.05f..0.35f,
+                onValueChangeFinished = { prefs.edit().putFloat("deadzone", dead).apply() })
+            Text("Vibration intensity ${vibe.toInt()}", color = Muted, fontSize = 12.sp)
+            Slider(value = vibe, onValueChange = { vibe = it }, valueRange = 1f..255f,
+                onValueChangeFinished = { prefs.edit().putInt("vibe_intensity", vibe.toInt()).apply() })
         }
     }
 }
 
 @Composable private fun SetupGuide() {
-    Heading("SETUP")
-    listOf(
-        "1. Pair DualShock 4 in Android Bluetooth (or USB OTG).",
-        "2. Home → Enable mapper → turn on Wonder Aim in Accessibility.",
-        "3. Open Free Fire (regular) in landscape → Training.",
-        "4. HUD tab → drag markers onto the real on-screen controls.",
-        "5. Test left stick, right stick, L2 aim and R2 fire.",
-        "6. If shooting sticks → press STOP MAPPER, then RESTART MAPPER.",
-        "7. Android 14+ gives best stick experience; older versions use D-pad fallback."
-    ).forEach { step ->
-        Surface(color = Panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-            Text(step, color = Color.White, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(14.dp))
+    Heading("SETUP GUIDE")
+    Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("1. Pair DualShock 4 over Bluetooth.", color = Muted, fontSize = 13.sp)
+            Text("2. Enable Wonder Aim in Accessibility.", color = Muted, fontSize = 13.sp)
+            Text("3. Open Free Fire (regular) → Training ground.", color = Muted, fontSize = 13.sp)
+            Text("4. HUD tab → align markers to your layout.", color = Muted, fontSize = 13.sp)
+            Text("5. Test sticks on Diag tab (Android 14 shows live axes).", color = Muted, fontSize = 13.sp)
+            Text("6. STOP MAPPER if a touch sticks.", color = Muted, fontSize = 13.sp)
         }
     }
 }
 
 @Composable private fun DiagnosticsScreen(controllers: List<ControllerInfo>, enabled: Boolean) {
+    val tick = remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(200)
+            tick.intValue++
+        }
+    }
     val svc = ControllerMapperService.instance
     Heading("LIVE DIAGNOSTICS")
-    Surface(color = Panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            DiagLine("Android", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-            DiagLine("Device", "${Build.MANUFACTURER} ${Build.MODEL}")
-            DiagLine("Service", if (enabled) "ENABLED" else "DISABLED")
-            DiagLine("Mapper running", if (svc?.diagEnabled() == true) "YES" else "STOPPED")
+    Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            DiagLine("API", "${Build.VERSION.SDK_INT} (need 34+ for sticks)")
+            DiagLine("Service", if (enabled) "enabled" else "disabled")
+            DiagLine("Mapper", if (svc?.diagEnabled() == true) "running" else "stopped")
+            DiagLine("Device", "${svc?.diagDeviceId() ?: -1}")
+            DiagLine("Left stick", "x=${String.format("%.2f", svc?.diagLeftX() ?: 0f)} y=${String.format("%.2f", svc?.diagLeftY() ?: 0f)}")
+            DiagLine("Right stick", "x=${String.format("%.2f", svc?.diagRightX() ?: 0f)} y=${String.format("%.2f", svc?.diagRightY() ?: 0f)}")
+            DiagLine("Fire (R2)", if (svc?.diagFire() == true) "DOWN" else "up")
+            DiagLine("Aim (L2)", if (svc?.diagAim() == true) "DOWN" else "up")
+            DiagLine("Sprint (L3)", if (svc?.diagSprint() == true) "DOWN" else "up")
             DiagLine("Controllers", "${controllers.size}")
-            controllers.forEach { DiagLine("  ${it.name}", "id=${it.id} vibe=${it.hasVibe}") }
-            DiagLine("Left stick X", "%.2f".format(svc?.diagLeftX() ?: 0f))
-            DiagLine("Left stick Y", "%.2f".format(svc?.diagLeftY() ?: 0f))
-            DiagLine("Right stick X", "%.2f".format(svc?.diagRightX() ?: 0f))
-            DiagLine("Right stick Y", "%.2f".format(svc?.diagRightY() ?: 0f))
-            DiagLine("R2 Fire", if (svc?.diagFire() == true) "HELD" else "released")
-            DiagLine("L2 Aim", if (svc?.diagAim() == true) "HELD" else "released")
-            DiagLine("L3 Sprint", if (svc?.diagSprint() == true) "ACTIVE" else "off")
-            DiagLine("Motion events", if (Build.VERSION.SDK_INT >= 34) "AVAILABLE" else "FALLBACK")
+            Text("tick ${tick.intValue}", color = Color(0xFF3A4A5A), fontSize = 10.sp)
         }
     }
     Text("Live values only update while the Accessibility service is running and receiving controller events.",
