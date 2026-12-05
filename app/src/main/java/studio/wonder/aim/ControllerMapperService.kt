@@ -23,20 +23,16 @@ import android.view.accessibility.AccessibilityEvent
 import kotlin.math.abs
 
 /**
- * Wonder Aim 0.3.1
+ * Wonder Aim 0.4.0 — Android 14 (Stylo Aurora) optimised
  *
- * CRITICAL PLATFORM NOTE
- * Huawei MatePad SE 11 = HarmonyOS 2 / Android 10.
- * Analogue stick axes are only delivered to AccessibilityService on API 34+.
- * On this tablet, left/right stick values never arrive → movement & camera
- * cannot work via pure AccessibilityService. Buttons (R2/L2/✕/○/□/R1/L3) still work.
+ * On API 34+ FLAG_SEND_MOTION_EVENTS delivers DualShock 4 stick axes
+ * to this service → left stick = move, right stick = look.
  *
- * Mapping:
- *   R2 = Fire (held) – release is forced aggressively
- *   L2 = Aim (held)
- *   L3 = Sprint
- *   R1 = Next weapon
- *   ✕ Jump · ○ Crouch · □ Reload · △ Mode
+ * Mapping (regular Free Fire):
+ *   R2 = Fire (hold) · L2 = Aim (hold) · L3 = Sprint
+ *   R1 = Next · ✕ Jump · ○ Crouch · □ Reload · △ Mode
+ *
+ * HUD defaults match the user's Free Fire training screenshot.
  */
 class ControllerMapperService : AccessibilityService() {
 
@@ -69,7 +65,6 @@ class ControllerMapperService : AccessibilityService() {
     private var activeDeviceId = -1
     private val legacyDpad = mutableSetOf<Int>()
 
-    // Force-clear any stuck fire/aim every 120 ms if the physical button is up
     private val watchdog = object : Runnable {
         override fun run() {
             if (!mapperEnabled) return
@@ -85,7 +80,7 @@ class ControllerMapperService : AccessibilityService() {
                 needsRelease = true
             }
             if (needsRelease) dispatchFrame()
-            handler.postDelayed(this, 120L)
+            handler.postDelayed(this, 150L)
         }
     }
 
@@ -106,10 +101,10 @@ class ControllerMapperService : AccessibilityService() {
                 val intensity = getSharedPreferences(PREFS, MODE_PRIVATE)
                     .getInt("vibe_intensity", 160).coerceIn(1, 255)
                 if (Build.VERSION.SDK_INT >= 26) {
-                    vibrator.vibrate(VibrationEffect.createOneShot(100L, intensity))
+                    vibrator.vibrate(VibrationEffect.createOneShot(90L, intensity))
                 }
             } catch (_: Exception) {}
-            if (fireKeyDown || fireAxisDown) handler.postDelayed(this, 120L)
+            if (fireKeyDown || fireAxisDown) handler.postDelayed(this, 130L)
             else vibeRunning = false
         }
     }
@@ -150,17 +145,15 @@ class ControllerMapperService : AccessibilityService() {
         if (overlay != null) return
         val marker = object : View(this) {
             private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = AndroidColor.rgb(105, 227, 255)
                 style = Paint.Style.STROKE
-                strokeWidth = 3f
+                strokeWidth = 3.5f
             }
             private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = AndroidColor.argb(55, 105, 227, 255)
                 style = Paint.Style.FILL
             }
-            private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = AndroidColor.WHITE
-                textSize = 18f
+                textAlign = Paint.Align.CENTER
                 typeface = Typeface.create("sans-serif-bold", Typeface.BOLD)
             }
             override fun onDraw(canvas: Canvas) {
@@ -168,31 +161,40 @@ class ControllerMapperService : AccessibilityService() {
                 val p = getSharedPreferences(PREFS, MODE_PRIVATE)
                 val w = width.toFloat()
                 val h = height.toFloat()
+                data class Ctrl(val key: String, val short: String, val dx: Int, val dy: Int, val r: Float, val accent: Int)
                 val controls = listOf(
-                    Triple("JUMP", "jump", 92 to 88),
-                    Triple("CROUCH", "crouch", 92 to 78),
-                    Triple("RELOAD", "reload", 88 to 12),
-                    Triple("NEXT", "weapon", 82 to 22),
-                    Triple("AIM", "aim", 90 to 55),
-                    Triple("FIRE", "fire", 86 to 75),
-                    Triple("MODE", "pickaxe", 72 to 22),
-                    Triple("SPRINT", "sprint", 14 to 68)
+                    Ctrl("jump", "J", 94, 88, 20f, AndroidColor.rgb(105, 227, 255)),
+                    Ctrl("crouch", "C", 94, 78, 20f, AndroidColor.rgb(105, 227, 255)),
+                    Ctrl("reload", "R", 92, 12, 20f, AndroidColor.rgb(105, 227, 255)),
+                    Ctrl("weapon", "N", 86, 18, 20f, AndroidColor.rgb(105, 227, 255)),
+                    Ctrl("aim", "A", 93, 55, 22f, AndroidColor.rgb(120, 200, 255)),
+                    Ctrl("fire", "F", 88, 72, 28f, AndroidColor.rgb(255, 120, 100)),
+                    Ctrl("pickaxe", "M", 78, 18, 20f, AndroidColor.rgb(105, 227, 255)),
+                    Ctrl("sprint", "S", 14, 62, 20f, AndroidColor.rgb(105, 227, 255))
                 )
-                controls.forEach { (labelText, key, default) ->
-                    val x = w * p.getInt("${key}_x", default.first).coerceIn(0, 100) / 100f
-                    val y = h * p.getInt("${key}_y", default.second).coerceIn(0, 100) / 100f
-                    canvas.drawCircle(x, y, 22f, fill)
-                    canvas.drawCircle(x, y, 22f, ring)
-                    canvas.drawText(labelText, x + 26f, y + 5f, label)
+                controls.forEach { c ->
+                    val x = w * p.getInt("${c.key}_x", c.dx).coerceIn(0, 100) / 100f
+                    val y = h * p.getInt("${c.key}_y", c.dy).coerceIn(0, 100) / 100f
+                    fill.color = AndroidColor.argb(50, AndroidColor.red(c.accent), AndroidColor.green(c.accent), AndroidColor.blue(c.accent))
+                    ring.color = c.accent
+                    canvas.drawCircle(x, y, c.r, fill)
+                    canvas.drawCircle(x, y, c.r, ring)
+                    labelPaint.textSize = if (c.key == "fire") 16f else 13f
+                    canvas.drawText(c.short, x, y + labelPaint.textSize * 0.35f, labelPaint)
                 }
                 val mx = w * p.getInt("move_x", 14).coerceIn(0, 100) / 100f
-                val my = h * p.getInt("move_y", 80).coerceIn(0, 100) / 100f
-                val rx = w * p.getInt("camera_x", 70).coerceIn(0, 100) / 100f
-                val ry = h * p.getInt("camera_y", 48).coerceIn(0, 100) / 100f
-                canvas.drawCircle(mx, my, 36f, ring)
-                canvas.drawText("MOVE", mx + 38f, my, label)
-                canvas.drawCircle(rx, ry, 36f, ring)
-                canvas.drawText("LOOK", rx + 38f, ry, label)
+                val my = h * p.getInt("move_y", 78).coerceIn(0, 100) / 100f
+                val lx = w * p.getInt("camera_x", 72).coerceIn(0, 100) / 100f
+                val ly = h * p.getInt("camera_y", 48).coerceIn(0, 100) / 100f
+                ring.color = AndroidColor.rgb(105, 227, 255)
+                fill.color = AndroidColor.argb(40, 105, 227, 255)
+                canvas.drawCircle(mx, my, 34f, fill)
+                canvas.drawCircle(mx, my, 34f, ring)
+                labelPaint.textSize = 14f
+                canvas.drawText("MV", mx, my + 5f, labelPaint)
+                canvas.drawCircle(lx, ly, 34f, fill)
+                canvas.drawCircle(lx, ly, 34f, ring)
+                canvas.drawText("LK", lx, ly + 5f, labelPaint)
             }
         }
         val params = WindowManager.LayoutParams(
@@ -211,7 +213,7 @@ class ControllerMapperService : AccessibilityService() {
                 override fun run() {
                     if (overlay !== marker) return
                     marker.invalidate()
-                    handler.postDelayed(this, 450L)
+                    handler.postDelayed(this, 1200L)
                 }
             })
         } catch (_: Exception) {
@@ -258,7 +260,7 @@ class ControllerMapperService : AccessibilityService() {
             sprintDown = false
             leftX = 0f; leftY = 0f; rightX = 0f; rightY = 0f
             handler.post(watchdog)
-        }, 100L)
+        }, 80L)
     }
 
     private fun stopMapperInternal() {
@@ -270,7 +272,6 @@ class ControllerMapperService : AccessibilityService() {
     override fun onKeyEvent(event: KeyEvent): Boolean {
         if (!mapperEnabled) return false
 
-        // L3 = Sprint
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_THUMBL) {
             activeDeviceId = event.deviceId
             if (event.action == KeyEvent.ACTION_DOWN) {
@@ -283,7 +284,6 @@ class ControllerMapperService : AccessibilityService() {
             return true
         }
 
-        // R2 = Fire
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_R2) {
             activeDeviceId = event.deviceId
             if (event.action == KeyEvent.ACTION_DOWN) {
@@ -293,7 +293,6 @@ class ControllerMapperService : AccessibilityService() {
             } else if (event.action == KeyEvent.ACTION_UP) {
                 fireKeyDown = false
                 stopContinuousVibe()
-                // Aggressive release: clear stroke immediately then dispatch ending frame
                 fireStroke = null
                 firePoint = null
                 dispatchFrame()
@@ -301,7 +300,6 @@ class ControllerMapperService : AccessibilityService() {
             return true
         }
 
-        // L2 = Aim
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_L2) {
             activeDeviceId = event.deviceId
             if (event.action == KeyEvent.ACTION_DOWN) {
@@ -316,7 +314,6 @@ class ControllerMapperService : AccessibilityService() {
             return true
         }
 
-        // Legacy D-pad fallback (pre-API 34)
         if (Build.VERSION.SDK_INT < 34 && event.keyCode in LEGACY_DPAD_KEYS) {
             activeDeviceId = event.deviceId
             if (event.action == KeyEvent.ACTION_DOWN) legacyDpad.add(event.keyCode)
@@ -353,7 +350,6 @@ class ControllerMapperService : AccessibilityService() {
 
     override fun onMotionEvent(event: MotionEvent) {
         if (!mapperEnabled) return
-        // Only useful on API 34+. On Android 10 / HarmonyOS 2 this is never called for sticks.
         if (Build.VERSION.SDK_INT < 34) return
         val device = InputDevice.getDevice(event.deviceId) ?: return
         if (!device.supportsSource(InputDevice.SOURCE_JOYSTICK) &&
@@ -496,14 +492,13 @@ class ControllerMapperService : AccessibilityService() {
         val moveActive = abs(leftX) > 0f || abs(leftY) > 0f
         val lookActive = abs(rightX) > 0f || abs(rightY) > 0f
 
-        addContinuous("move", moveActive, leftX, leftY, moveStroke, movePoint, 14, 80, "move_strength", 16) { s, p -> nextMove = s; nextMovePoint = p }
-        addContinuous("camera", lookActive, rightX, rightY, lookStroke, lookPoint, 70, 48, "camera_strength", 26) { s, p -> nextLook = s; nextLookPoint = p }
+        addContinuous("move", moveActive, leftX, leftY, moveStroke, movePoint, 14, 78, "move_strength", 16) { s, p -> nextMove = s; nextMovePoint = p }
+        addContinuous("camera", lookActive, rightX, rightY, lookStroke, lookPoint, 72, 48, "camera_strength", 26) { s, p -> nextLook = s; nextLookPoint = p }
 
-        // Fire – held, must end cleanly on release
         val fireActive = fireKeyDown || fireAxisDown
         if (fireActive || fireStroke != null) {
-            val cx = width * prefs.getInt("fire_x", 86).coerceIn(0, 100) / 100f
-            val cy = height * prefs.getInt("fire_y", 75).coerceIn(0, 100) / 100f
+            val cx = width * prefs.getInt("fire_x", 88).coerceIn(0, 100) / 100f
+            val cy = height * prefs.getInt("fire_y", 72).coerceIn(0, 100) / 100f
             val path = Path().apply {
                 val from = firePoint ?: PointF(cx, cy)
                 moveTo(from.x, from.y)
@@ -520,10 +515,9 @@ class ControllerMapperService : AccessibilityService() {
             added = true
         }
 
-        // Aim – held
         val aimActive = aimKeyDown || aimAxisDown
         if (aimActive || aimStroke != null) {
-            val cx = width * prefs.getInt("aim_x", 90).coerceIn(0, 100) / 100f
+            val cx = width * prefs.getInt("aim_x", 93).coerceIn(0, 100) / 100f
             val cy = height * prefs.getInt("aim_y", 55).coerceIn(0, 100) / 100f
             val path = Path().apply {
                 val from = aimPoint ?: PointF(cx, cy)
@@ -595,9 +589,9 @@ class ControllerMapperService : AccessibilityService() {
 
     private fun actionPoint(key: String, prefs: android.content.SharedPreferences): PointF? {
         val defaults = mapOf(
-            "jump" to (92 to 88), "crouch" to (92 to 78), "reload" to (88 to 12),
-            "weapon" to (82 to 22), "aim" to (90 to 55), "pickaxe" to (72 to 22),
-            "sprint" to (14 to 68),
+            "jump" to (94 to 88), "crouch" to (94 to 78), "reload" to (92 to 12),
+            "weapon" to (86 to 18), "aim" to (93 to 55), "pickaxe" to (78 to 18),
+            "sprint" to (14 to 62),
             "dpad_up" to (50 to 40), "dpad_down" to (50 to 60),
             "dpad_left" to (40 to 50), "dpad_right" to (60 to 50)
         )
